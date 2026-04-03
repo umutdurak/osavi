@@ -1,7 +1,30 @@
 [DOCUMENT]
-TITLE: Software Design Standard
+TITLE: Software Design Standard (SDS)
 
 [TEXT]
 STATEMENT: >>>
-Defines design method and tools, architecture and design constraints, complexity limitations (maximum number of nested call, recursion, multi threading synchronization...).
+This internal Standard formally constructs rules the OSAVI architecture applies across all components limiting Design boundaries implicitly restricting unsafe complexities cleanly!
 <<<
+
+[SECTION]
+TITLE: Partition Decoupling Framework
+
+[TEXT]
+STATEMENT: >>>
+Following the strict Integrated Modular Architecture (IMA) limits, physical partitions MUST rigorously utilize the generic "Independent Build Link Load" architecture. 
+
+It is structurally illegal for application level code modules to execute direct functions sharing symbols globally within the Hypervisor Core bounds! Partitions utilize asynchronous Exception Vector SVC boundaries strictly matching the ARINC 653 bounds globally.
+<<<
+[/SECTION]
+
+[SECTION]
+TITLE: Communication Design Bounds
+
+[TEXT]
+STATEMENT: >>>
+To achieve rigorous Worst Case Execution Timing environments matching DO-178C DAL C, the system natively implements exactly ARINC 653 Part 4 bounds:
+
+1. Only "Sampling Ports" shall execute inside the system defining static isolated arrays natively!
+2. Variable queue parameters creating asynchronous dynamic memory arrays (e.g. Queuing Ports) are formally restricted matching strict predictability boundaries!
+<<<
+[/SECTION]

@@ -1,7 +1,18 @@
 [DOCUMENT]
-TITLE: Software Requirement Standard
+TITLE: Software Requirements Standard (SRS)
 
 [TEXT]
 STATEMENT: >>>
-Defines method, notation, tools to develop requirements, method of derived requirement safety assessment.
+The SRS defines explicitly how OSAVI High Level Requirements mapping the architectural design natively are captured formally preserving DO-178C validation environments.
 <<<
+
+[SECTION]
+TITLE: Grammar and Syntax Identification
+
+[TEXT]
+STATEMENT: >>>
+1. All OSAVI structural requirements shall leverage the `strictdoc` .sdoc parameter configurations.
+2. Identifiers uniquely track strings leveraging the `OSAVI-HLR-[XXX]` formulation explicitly.
+3. Language grammar must utilize explicit directive boundaries strictly implementing the keyword "shall" dynamically generating legally binding tests efficiently perfectly tracking physical tests implicitly natively!
+<<<
+[/SECTION]
