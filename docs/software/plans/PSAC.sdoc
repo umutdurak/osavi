@@ -1,62 +1,45 @@
 [DOCUMENT]
-TITLE: Plan for Software Aspect Of Certification
+TITLE: Plan for Software Aspects of Certification (PSAC)
 
 [TEXT]
 STATEMENT: >>>
-This document links applicant to certification authorities
+This Plan for Software Aspects of Certification (PSAC) formally proposes the certification basis and methodologies for the **OSAVI** (Open Source Architecture for Virtualized Avionics) software. OSAVI serves as an educational ARINC 653 Part 4 flight kernel targeting multi-core ARM architectures.
 <<<
 
-[[SECTION]]
+[SECTION]
 TITLE: System overview
 
 [TEXT]
 STATEMENT: >>>
-Description of the system functions, system design, allocation to hardware and software components, safety features
+OSAVI is an Integrated Modular Avionics (IMA) hypervisor explicitly designed to support Symmetric Multi-Processing (SMP). It executes upon the 64-bit Broadcom BCM2837 (Raspberry Pi Cortex-A53) processor. The hypervisor strictly bounds physical hardware peripherals natively isolating spatial domains (via MMU Page Tables) and temporal domains (via the Generic System Timer).
+
+The scope of OSAVI encompasses:
+1. Bare-metal bootloading and exception trapping.
+2. An ARINC 653 minimal APEX Application Programming Interface restricting partitions to Sampling Ports.
+3. Health Monitoring execution constraints explicitly logging and suspending malformed requests.
 <<<
 
-[[/SECTION]]
+[/SECTION]
 
-[[SECTION]]
-TITLE: Software overview
+[SECTION]
+TITLE: Certification considerations
 
 [TEXT]
 STATEMENT: >>>
-Description of the software functions, safety, partitionning, redundancy, timing and scheduling, hardware resource allocation and sharing...
+The software is targeted for compliance with **RTCA DO-178C Design Assurance Level (DAL) C**.
+This categorization reflects a "Major" failure condition scope suitable for educational platforms and non-catastrophic flight envelopes.
+
+Furthermore, the system claims compliance with **AMC 20-193 / CAST-32A** concerning Multi-Core interference logic. Structural `WFE/SEV` AArch64 Spinlocks natively decouple asynchronous contention mapping directly protecting the `MiniUart` system bus globally.
 <<<
 
-[[/SECTION]]
+[/SECTION]
 
-[[SECTION]]
-TITLE: Certification consideration
+[SECTION]
+TITLE: Software lifecycle
 
 [TEXT]
 STATEMENT: >>>
-Expose the software design assurance level, software contribution to system failure conditions
+OSAVI utilizes an iterative, pull-request driven lifecycle bounded formally by GitHub configurations. Modifications transition sequentially through Requirements Generation, Design Abstraction, Coding, and structural Verification phases.
 <<<
 
-[[/SECTION]]
-
-[[SECTION]]
-TITLE: Software lifecyle
-
-[[/SECTION]]
-
-[[SECTION]]
-TITLE: Software lifecycle data
-
-[[/SECTION]]
-
-[[SECTION]]
-TITLE: Schedule
-
-[[/SECTION]]
-
-[[SECTION]]
-TITLE: Additional consideration
-
-[[/SECTION]]
-
-[[SECTION]]
-TITLE: Supplier oversight
-
-[[/SECTION]]
+[/SECTION]

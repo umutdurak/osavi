@@ -1,82 +1,40 @@
 [DOCUMENT]
-TITLE: Software Configuration Management Plan
+TITLE: Software Configuration Management Plan (SCMP)
 
 [TEXT]
 STATEMENT: >>>
-Establishes methods used to achieve software configuration management process
+The SCMP details the methods utilized for baselining, tracking problem reports, and guaranteeing formal software traceability across the OSAVI DO-178C repository structurally.
 <<<
 
-[[SECTION]]
-TITLE: Environment
+[SECTION]
+TITLE: GitHub Version Trapping
 
-[[/SECTION]]
+[TEXT]
+STATEMENT: >>>
+All Source Code, Software Documentation (`strictdoc` hierarchies), and Hardware mappings reside exclusively in the centralized `git` repository structurally encapsulating traceability seamlessly.
 
-[[SECTION]]
-TITLE: Activities
+**Change Control Mechanics**:
+1. Main branch (`master`) acts as the locked structural Release Baseline natively.
+2. Modifying the Baseline requires creating a "Feature Branch."
+3. Commits pushed track DO-178C Problem Reports utilizing automated GitHub Issue IDs (e.g. `fix: Address #42 Data Abort Fault`). 
+4. Developers generate a GitHub "Pull Request" explicitly requesting baseline structural updates smoothly mapping traceability logs structurally!
+<<<
 
-[[SECTION]]
-TITLE: Configuration identification
+[/SECTION]
 
-[[/SECTION]]
+[SECTION]
+TITLE: GitHub Actions Automation Control
 
-[[SECTION]]
-TITLE: Baseline and traceability
+[TEXT]
+STATEMENT: >>>
+To achieve formal environment recreation guarantees (Configuration Identification tracking), GitHub Actions bounds pipeline executions natively inside a fixed Docker runner context!
 
-[[/SECTION]]
+Before merging Pull Requests safely:
+1. A GitHub runner initiates structural cross-compilation sequences tracking limits cleanly.
+2. Standard test automation verifies code-format layouts.
+3. `strictdoc` documentation traces are statically compiled directly verifying bidirectional identifier tracking cleanly.
 
-[[SECTION]]
-TITLE: Problem reporting
+Only if GitHub Actions generates a "Success" flag natively is a supervisor allowed to map the code directly into the structural release sequence.
+<<<
 
-[[/SECTION]]
-
-[[SECTION]]
-TITLE: Change control
-
-[[/SECTION]]
-
-[[SECTION]]
-TITLE: Change review
-
-[[/SECTION]]
-
-[[SECTION]]
-TITLE: Configuration status accounting
-
-[[/SECTION]]
-
-[[SECTION]]
-TITLE: Archive retrieval and release
-
-[[/SECTION]]
-
-[[SECTION]]
-TITLE: Software load control
-
-[[/SECTION]]
-
-[[SECTION]]
-TITLE: Software life cycle environment controls
-
-[[/SECTION]]
-
-[[SECTION]]
-TITLE: Software life cycle data controls
-
-[[/SECTION]]
-
-[[/SECTION]]
-
-[[SECTION]]
-TITLE: Transition criteria
-
-[[/SECTION]]
-
-[[SECTION]]
-TITLE: Software configuration management data
-
-[[/SECTION]]
-
-[[SECTION]]
-TITLE: Supplier control
-
-[[/SECTION]]
+[/SECTION]

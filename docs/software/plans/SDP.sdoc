@@ -1,33 +1,34 @@
 [DOCUMENT]
-TITLE: Software Development Plan
+TITLE: Software Development Plan (SDP)
 
 [TEXT]
 STATEMENT: >>>
-Desribes the software development procedures, life cycle
+This document specifies the software development processes, rules, and toolchains defining the structural generation boundaries of the OSAVI firmware executable mapping cleanly against DO-178C DAL C limits.
 <<<
 
-[[SECTION]]
-TITLE: Standards
+[SECTION]
+TITLE: Development Environment and Tool Qualification
 
 [TEXT]
 STATEMENT: >>>
-Links to software requirements, design, coding standards.
-Links to previously developed software or COTS software standards.
+The primary development matrix utilizes macOS development targets cross-compiling to `aarch64-unknown-none`.
+
+**Tool Selection:**
+1. **Rust (`rustc`) Engine**: The core operating system natively targets isolated Memory Safe limits via the `#![no_std]` invocation. Cargo bounds link tracking cleanly.
+2. **Clang / LLVM**: Legacy Application execution boundaries executing C code (`apps/app.c`) compile to detached bare-metal object formats bounding APEX interactions explicitly.
+3. **Python 3 ARINC 665 Packager**: Structural configurations generate the Loadable Software Part (LSP), utilizing offline `.xml` evaluations natively binding cryptographic CRCs.
+
+Under DO-330 (Tool Qualification Document), the GitHub Actions builder script and Python Configuration packager must be formally evaluated tracking TQL-5 limits for DAL C software processing mapping structural deployment parameters seamlessly!
 <<<
+[/SECTION]
 
-[[/SECTION]]
-
-[[SECTION]]
-TITLE: Software life cycle
+[SECTION]
+TITLE: Independent Build, Link, and Load (IBLL) Workflow
 
 [TEXT]
 STATEMENT: >>>
-Details the different processes and transition criteria to develop the software.
+OSAVI rigorously enforces the architectural segregation defined by ARINC 653 Part 4 IBLL workflows. Hardware executions (Application Logic) NEVER dynamically interface internally inside the OS payload execution bounds natively. 
+
+Students parameterize `system_config.xml` routing `EntryPoint` identifiers structurally. The python compiler binds limits building configuration structures natively decoupled structurally from user modifications.
 <<<
-
-[[/SECTION]]
-
-[[SECTION]]
-TITLE: Software development environment
-
-[[/SECTION]]
+[/SECTION]

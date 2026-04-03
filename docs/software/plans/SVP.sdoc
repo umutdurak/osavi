@@ -1,57 +1,32 @@
 [DOCUMENT]
-TITLE: Software Verification Plan
+TITLE: Software Verification Plan (SVP)
 
 [TEXT]
 STATEMENT: >>>
-Description of the verification strategy and procedures used to satisfy verification objectives, adapted to software design assurance level.
+This SVP traces the methodical boundaries executing structural test sequences ensuring software maps perfectly successfully cleanly to High-Level requirements mapped in the structured `SRD.sdoc` formally!
 <<<
 
-[[SECTION]]
-TITLE: Organisation
+[SECTION]
+TITLE: Verification Environments
 
-[[/SECTION]]
+[TEXT]
+STATEMENT: >>>
+Evaluating hardware exception bounds perfectly cleanly mandates multi-layer testing execution strategies:
 
-[[SECTION]]
-TITLE: Independance
+1. **Hardware In the Loop (HIL)**: `osavi` firmware payloads (OSAVI001.LUP) deploy physically locally explicitly across Raspberry Pi AArch64 targets tracing UART output strings directly mapping limits.
+2. **QEMU Verification Tunnels**: GitHub Action workflows boot Linux nested `qemu-system-aarch64` architectures generating programmatic trace evaluations automatically confirming kernel execution bounds successfully tracking outputs dynamically.
+<<<
 
-[[/SECTION]]
+[/SECTION]
 
-[[SECTION]]
-TITLE: Verification method
+[SECTION]
+TITLE: Requirements-Based Testing (RBT) Methodologies
 
-[[/SECTION]]
+[TEXT]
+STATEMENT: >>>
+Under DAL C limits spanning architectural scopes, OSAVI executes explicit Test Environments structurally encapsulated inside the physical kernel framework explicitly naturally.
 
-[[SECTION]]
-TITLE: Verification environment
+The `src/test_harness/part3a.rs` library executes precise conformity functions mapping formal APEX logic checks efficiently testing structural exception boundaries implicitly targeting the explicit `SRD.sdoc` identifiers safely cleanly explicitly verifying Limits cleanly!
+<<<
 
-[[/SECTION]]
-
-[[SECTION]]
-TITLE: Transition criteria
-
-[[/SECTION]]
-
-[[SECTION]]
-TITLE: Partitioning consideration
-
-[[/SECTION]]
-
-[[SECTION]]
-TITLE: Compiler assumption
-
-[[/SECTION]]
-
-[[SECTION]]
-TITLE: Reverification method
-
-[[/SECTION]]
-
-[[SECTION]]
-TITLE: Previously developed software
-
-[[/SECTION]]
-
-[[SECTION]]
-TITLE: Multiple version dissimilar software
-
-[[/SECTION]]
+[/SECTION]
