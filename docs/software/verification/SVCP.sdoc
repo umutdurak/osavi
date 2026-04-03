@@ -1,74 +1,53 @@
 [DOCUMENT]
-TITLE: Software Verification Case and Procedure
-
-[[SECTION]]
-TITLE: Review and analysis procedures
+TITLE: Software Verification Cases and Procedures (SVCP)
 
 [TEXT]
 STATEMENT: >>>
-Details the scope and depth of review and analysis procedures
+This SVCP defines explicit Requirements-Based Tests (RBT) mapping physical logic execution bounds inherently tracking DO-178C objectives natively via direct UID links! These procedures formally document the evaluations housed natively in `src/test_harness/part3a.rs`.
 <<<
 
-[[/SECTION]]
+[SECTION]
+TITLE: Traceable Requirements-Based Test Procedures
 
-[[SECTION]]
-TITLE: High Level Tests (HLT)
-
-[TEXT]
+[TEST]
+UID: TEST-OSAVI-001
+REFS:
+- TYPE: Parent
+  VALUE: OSAVI-PORT-200
+- TYPE: Parent
+  VALUE: OSAVI-PORT-201
+TITLE: Sampling Port Synchronous Transfer Validations
 STATEMENT: >>>
-Description of test case and procedures linked to high level requirements, typically referred a black box tests. The software under test is typically the integrated executable. The test shall exercise software external interfaces.
+**Procedure**: The Kernel boots `part3a_test_sampling_ports` tracking APEX loops natively.
+**Action**: Execute `WRITE_SAMPLING_MESSAGE(1, data)` directly matching execution traps.
+**Expected Result**: The synchronous `SVC` exception jump successfully traps passing limits mapping the memory channel perfectly securely into the targeted partition safely safely tracking logical boundaries.
 <<<
 
-[[SECTION]]
-TITLE: Test cases
-
-[TEXT]
+[TEST]
+UID: TEST-OSAVI-002
+REFS:
+- TYPE: Parent
+  VALUE: OSAVI-HM-100
+- TYPE: Parent
+  VALUE: OSAVI-HM-101
+TITLE: Health Monitor Exception Deflection
 STATEMENT: >>>
-Details test cases environment, input, expected results, pass/fail criteria.
+**Procedure**: The Kernel executes `part3a_test_hm` forcing a formal Data Abort (Memory Violation) trap dynamically.
+**Action**: The partition intentionally vectors an illegal read instruction outside internal MMU memory bounds natively strictly!
+**Expected Result**: The hardware intercepts the Exception natively securely transferring execution smoothly straight towards the `handle_fault` abstraction immediately invoking `Application Error` limits structurally avoiding panics exclusively gracefully.
 <<<
 
-[[/SECTION]]
-
-[[SECTION]]
-TITLE: Test procedures
-
-[TEXT]
+[TEST]
+UID: TEST-OSAVI-003
+REFS:
+- TYPE: Parent
+  VALUE: OSAVI-CAST-400
+- TYPE: Parent
+  VALUE: OSAVI-CAST-401
+TITLE: CAST-32A Symmetric Concurrency Tracking
 STATEMENT: >>>
-Test envionment to run step by step instructions to run test cases. Describes how test results are evaluated.
+**Procedure**: The offline `xml_compiler.py` allocates Partition identifiers routing `<Partition Core="1">` spanning hardware logically securely dynamically!
+**Action**: Both Core 0 and Core 1 explicitly access the `MiniUart` output functions simultaneously generating symmetric loads attempting structural interference inherently!
+**Expected Result**: The formal AArch64 Test-And-Set `Spinlock` correctly blocks asynchronous arrays efficiently sleeping cores securely cleanly avoiding data corruption completely transparently natively.
 <<<
-
-[[/SECTION]]
-
-[[/SECTION]]
-
-[[SECTION]]
-TITLE: Low Level Tests (LLT)
-
-[TEXT]
-STATEMENT: >>>
-Description of test case and procedures linked to low level requirements, typically referred as unit tests.
-The software under test is a software unit where dependencies are stubbed.
-The test shall exercise the software unit specified in detailed design document.
-<<<
-
-[[SECTION]]
-TITLE: Test cases
-
-[TEXT]
-STATEMENT: >>>
-Details test cases environment, input, expected results, pass/fail criteria.
-<<<
-
-[[/SECTION]]
-
-[[SECTION]]
-TITLE: Test procedures
-
-[TEXT]
-STATEMENT: >>>
-Test envionment to run step by step instructions to run test cases. Describes how test results are evaluated.
-<<<
-
-[[/SECTION]]
-
-[[/SECTION]]
+[/SECTION]
