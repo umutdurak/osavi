@@ -1,5 +1,8 @@
 use crate::uart::MiniUart;
 use crate::timer;
+use crate::hm::{handle_fault, FaultType};
+use crate::ports;
+use crate::sched;
 use core::arch::global_asm;
 
 global_asm!(include_str!("exception.s"));
@@ -51,21 +54,35 @@ pub extern "C" fn rust_sync_handler(ctx: *mut ExceptionContext) {
         let syscall_num = ctx_ref.x0;
         
         if syscall_num == 1 {
-            MiniUart::send_str("[KERNEL SVC] Partition invoked internal GET_TIME hypercall.\n");
-            // Mutate the user stack to safely return virtual time inside User reg `x0`
-            ctx_ref.x0 = 42; 
+            // APEX: WRITE_SAMPLING_MESSAGE
+            let data = ctx_ref.x1; 
+            ports::write_port(data);
+            MiniUart::send_str("[KERNEL SVC] Partition broadcasted a sample string.\n");
         } else if syscall_num == 2 {
-            MiniUart::send_str("[KERNEL SVC] Partition passed an A653 inter-partition hypermessage!\n");
+            // APEX: READ_SAMPLING_MESSAGE
+            let data = ports::read_port();
+            ctx_ref.x0 = data; // Feed payload back asynchronously into Partition Context register
+            MiniUart::send_str("[KERNEL SVC] Partition sampled message successfully.\n");
+        } else {
+            handle_fault(FaultType::IllegalRequest, sched::current_partition_id());
         }
 
-        // Extremely critical: advance the Exception Link Register past the 4-byte `SVC` opcode!
-        // Without this jump, the CPU eret returns *back* into the SAME instruction infinitely.
+        // Advance ELR safely
         ctx_ref.elr += 4;
         return;
     }
 
-    MiniUart::send_str("\n!! FATAL MEMORY/SYNC EXCEPTION INTERCEPTED !!\n");
-    // Halt logic
+    // Checking for fatal memory Data or Instruction Aborts (Lower/Current EL)
+    if ec == 0x24 || ec == 0x20 || ec == 0x25 {
+        handle_fault(FaultType::MemoryViolation, sched::current_partition_id());
+        
+        // Trap the fault into an infinite holding pattern. 
+        // The hardware timer interrupt will seamlessly switch us *away* into the next partition.
+        loop { unsafe { core::arch::asm!("wfe") }; }
+    }
+
+    MiniUart::send_str("\n!! FATAL SYNC EXCEPTION INTERCEPTED !!\n");
+    // Halt logic natively
     loop {
         unsafe { core::arch::asm!("wfe") };
     }

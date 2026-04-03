@@ -1,7 +1,7 @@
 [DOCUMENT]
 TITLE: OSAVI High-Level Requirements Document
 UID: DOC-OSAVI-HLR
-VERSION: 1.0
+VERSION: 2.0
 
 [GRAMMAR]
 ELEMENTS:
@@ -42,7 +42,6 @@ STATEMENT: >>>
 Upon initial firmware hand-off, the boot sequence shall force the execution state from EL2 (Hypervisor Mode) down into EL1 (Kernel Mode) before invoking core system initializations.
 >>>
 RATIONALE: The ARINC 653 kernel must operate natively in EL1 to securely manage unprivileged User Mode (EL0) partitions.
-
 [/SECTION]
 
 [SECTION]
@@ -72,7 +71,6 @@ TITLE: Unprivileged Partition Execution
 STATEMENT: >>>
 All user partitions shall be strictly confined to EL0 (Unprivileged User Mode) to prevent unauthorized hardware register modifications.
 >>>
-
 [/SECTION]
 
 [SECTION]
@@ -102,26 +100,44 @@ TITLE: Round-Robin Displacement
 STATEMENT: >>>
 The OS scheduler shall exclusively utilize an asynchronous, pre-configured frame schedule to swap stack pointers between active partitions.
 >>>
-
 [/SECTION]
 
 [SECTION]
-TITLE: APEX Interface (Hypercalls)
+TITLE: Health Monitoring (HM)
 
 [REQUIREMENT]
-UID: OSAVI-HLR-030
+UID: OSAVI-HM-100
+DAL: A
+TITLE: Fault Interception
+STATEMENT: >>>
+The kernel shall intercept and decode CPU execution traps resulting from Memory Aborts, Undefined Instructions, and Illegal SVC Requests. 
+>>>
+
+[REQUIREMENT]
+UID: OSAVI-HM-101
+DAL: A
+TITLE: Table-Driven Recovery
+STATEMENT: >>>
+Upon encountering a partition-level fault, the Health Monitor shall suspend the offending partition context and log the fault source securely to the hardware debugger without crashing the system scheduler.
+>>>
+[/SECTION]
+
+[SECTION]
+TITLE: APEX Interfaces (Sampling Ports)
+
+[REQUIREMENT]
+UID: OSAVI-PORT-200
+DAL: A
+TITLE: Inter-partition Transfer
+STATEMENT: >>>
+The kernel shall provide an asynchronous memory corridor allowing unprivileged partitions to broadcast and sample byte-arrays without executing illegal cross-memory mapped writes.
+>>>
+
+[REQUIREMENT]
+UID: OSAVI-PORT-201
 DAL: A
 TITLE: Synchronous Supervisor Calls
 STATEMENT: >>>
-The kernel shall provide a secure interface intercepting SVC (Supervisor Call) instructions issued natively by EL0 partitions.
+The kernel shall provide a secure interface intercepting SVC (Supervisor Call) instructions issued natively by EL0 partitions to enact safe Sampling Port memory operations on behalf of the partition.
 >>>
-
-[REQUIREMENT]
-UID: OSAVI-HLR-031
-DAL: A
-TITLE: APEX System Identification
-STATEMENT: >>>
-The SVC handler shall securely extract the hypercall ID explicitly from general-purpose register X0 to decode and execute the requested APEX API functionality.
->>>
-
 [/SECTION]

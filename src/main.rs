@@ -4,6 +4,8 @@
 mod uart;
 mod exception;
 mod timer;
+mod hm;
+mod ports;
 mod mmu;
 mod sched;
 
@@ -45,20 +47,30 @@ pub extern "C" fn partition_a() {
     loop {
         uart::MiniUart::send_str("A");
         unsafe {
-            // Issue native a653rs mock Hypercall ID 1
-            core::arch::asm!("mov x0, #1", "svc #0");
-            // Simulate internal generic math logic
+            // Mock APEX WRITE_SAMPLING_MESSAGE (SVC #1) sending a payload of '777' through the generic bridge via x1.
+            core::arch::asm!("mov x0, #1", "mov x1, #777", "svc #0");
             for _ in 0..5_000_000 { core::arch::asm!("nop"); }
         }
     }
 }
 
 pub extern "C" fn partition_b() {
+    let mut message_count = 0;
     loop {
         uart::MiniUart::send_str("B");
         unsafe {
-            // Issue native a653rs mock Hypercall ID 2
-            core::arch::asm!("mov x0, #2", "svc #0");
+            // Mock APEX READ_SAMPLING_MESSAGE (SVC #2) 
+            let _data: u64;
+            core::arch::asm!("mov x0, #2", "svc #0", out("x0") _data);
+            
+            message_count += 1;
+            
+            // Intentionally crash Partition B on loop cycle 3 by simulating a bad SVC Hypercall API signature (SVC #99)
+            if message_count == 3 {
+                uart::MiniUart::send_str("\n[PARTITION B] Simulating API Exception!\n");
+                core::arch::asm!("mov x0, #99", "svc #0");
+            }
+            
             for _ in 0..5_000_000 { core::arch::asm!("nop"); }
         }
     }

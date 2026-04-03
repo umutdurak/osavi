@@ -52,6 +52,16 @@ pub fn add_partition(index: usize, entry_point: extern "C" fn()) {
     }
 }
 
+pub fn suspend_partition(index: usize) {
+    unsafe {
+        PARTITIONS[index].active = false;
+    }
+}
+
+pub fn current_partition_id() -> usize {
+    unsafe { CURRENT_PARTITION }
+}
+
 pub fn schedule(current_sp: u64) -> u64 {
     unsafe {
         if !SCHEDULER_STARTED {
