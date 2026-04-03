@@ -5,6 +5,10 @@ edition = "2021"
 
 [dependencies]
 
+[features]
+default = []
+conformity_tests = []
+
 [profile.release]
 panic = "abort"
 lto = true

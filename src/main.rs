@@ -8,7 +8,9 @@ mod hm;
 mod ports;
 mod mmu;
 mod sched;
-mod part3a;
+
+#[cfg(feature = "conformity_tests")]
+mod test_harness;
 
 use core::arch::global_asm;
 
@@ -34,13 +36,49 @@ pub extern "C" fn rust_main() -> ! {
     uart::MiniUart::send_str("Interrupts and Scheduling Timer armed!\n");
     uart::MiniUart::send_str("=========================\n\n");
 
-    // Load natively bound ARINC 653 Part 3A Test Partitions
-    sched::add_partition(0, part3a::part3a_test_sampling_ports);
-    sched::add_partition(1, part3a::part3a_test_hm);
+    #[cfg(feature = "conformity_tests")]
+    {
+        // System Hardware Diagnostic RBTs cleanly bounded before exposing unsafe domains limits
+        test_harness::rbt::run_kernel_rbt();
+        
+        // Load natively bound ARINC 653 Part 3A Test Partitions (Test Execution Profile)
+        sched::add_partition(0, test_harness::part3a::part3a_test_sampling_ports);
+        sched::add_partition(1, test_harness::part3a::part3a_test_hm);
+    }
+
+    #[cfg(not(feature = "conformity_tests"))]
+    {
+        // Load operational APEX Application Partitions (Flight Execution Profile)
+        sched::add_partition(0, partition_a);
+        sched::add_partition(1, partition_b);
+    }
 
     loop {
         // Yield to the ether; interrupts will drive context switching
         unsafe { core::arch::asm!("wfe") };
+    }
+}
+
+#[cfg(not(feature = "conformity_tests"))]
+pub extern "C" fn partition_a() {
+    loop {
+        uart::MiniUart::send_str("A");
+        unsafe {
+            for _ in 0..5_000_000 { core::arch::asm!("nop"); }
+        }
+    }
+}
+
+#[cfg(not(feature = "conformity_tests"))]
+pub extern "C" fn partition_b() {
+    let mut counter = 0;
+    loop {
+        uart::MiniUart::send_str("B");
+        unsafe {
+            counter += 1;
+            // Native Partitions can implement raw DO-178C / A653 business logic here natively.
+            for _ in 0..5_000_000 { core::arch::asm!("nop"); }
+        }
     }
 }
 
