@@ -160,4 +160,11 @@ TITLE: ARINC 665 Loadable Software Packaging
 STATEMENT: >>>
 The compiled Flight Kernel and Configuration Data shall be securely bundled alongside formal Cyclic Redundancy Checks (CRC-32) spanning structured Load Upload Payload (.LUP) and Support (.LUS) parameters tied mathematically to a formal Header (.LUH).
 >>>
+[REQUIREMENT]
+UID: OSAVI-CFG-302
+DAL: A
+TITLE: Physical Data Loader Intercept
+STATEMENT: >>>
+The deployment pipeline shall contain a natively structured Physical Verification Protocol capable of parsing formal ARINC 665 mathematical (.LUH) boundaries, validating cryptographic integrity arrays, and pushing the verified executable securely to an external Non-Volatile Memory (SD Card) root without network intermediation.
+>>>
 [/SECTION]

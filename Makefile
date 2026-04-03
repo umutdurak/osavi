@@ -22,3 +22,6 @@ clean:
 
 package: all
 	python3 tools/arinc665_packager.py
+
+flash: package
+	python3 tools/sd_flasher.py
