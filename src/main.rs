@@ -12,6 +12,8 @@ mod sched;
 #[cfg(feature = "conformity_tests")]
 mod test_harness;
 
+mod config_gen;
+
 use core::arch::global_asm;
 
 // Inject the boot assembly file
@@ -48,9 +50,8 @@ pub extern "C" fn rust_main() -> ! {
 
     #[cfg(not(feature = "conformity_tests"))]
     {
-        // Load operational APEX Application Partitions (Flight Execution Profile)
-        sched::add_partition(0, partition_a);
-        sched::add_partition(1, partition_b);
+        // Load operational APEX Application Partitions (Offline XML Blueprint Generation)
+        config_gen::load_xml_partitions();
     }
 
     loop {

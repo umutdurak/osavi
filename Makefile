@@ -9,6 +9,7 @@ $(KERNEL_IMG): $(KERNEL)
 	$(OBJCOPY) -O binary $(KERNEL) $(KERNEL_IMG)
 
 $(KERNEL):
+	python3 tools/xml_compiler.py
 	cargo build --release
 
 qemu: $(KERNEL_IMG)
