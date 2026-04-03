@@ -55,13 +55,22 @@ pub extern "C" fn rust_sync_handler(ctx: *mut ExceptionContext) {
         
         if syscall_num == 1 {
             // APEX: WRITE_SAMPLING_MESSAGE
-            let data = ctx_ref.x1; 
+            let msg_addr = ctx_ref.x2; 
+            let data = unsafe { *(msg_addr as *const u64) };
             ports::write_port(data);
+            ctx_ref.x0 = 0; // RETURN_CODE_TYPE::NO_ERROR
             MiniUart::send_str("[KERNEL SVC] Partition broadcasted a sample string.\n");
         } else if syscall_num == 2 {
             // APEX: READ_SAMPLING_MESSAGE
+            let msg_addr = ctx_ref.x2;
             let data = ports::read_port();
-            ctx_ref.x0 = data; // Feed payload back asynchronously into Partition Context register
+            unsafe {
+                if msg_addr != 0 {
+                    *(msg_addr as *mut u64) = data;
+                }
+            }
+            ctx_ref.x0 = 0; // RETURN_CODE_TYPE::NO_ERROR
+            ctx_ref.x1 = 8; // LENGTH
             MiniUart::send_str("[KERNEL SVC] Partition sampled message successfully.\n");
         } else {
             handle_fault(FaultType::IllegalRequest, sched::current_partition_id());

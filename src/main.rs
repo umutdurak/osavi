@@ -13,6 +13,7 @@ mod sched;
 mod test_harness;
 
 mod config_gen;
+pub mod apex;
 
 use core::arch::global_asm;
 
@@ -62,8 +63,11 @@ pub extern "C" fn rust_main() -> ! {
 
 #[cfg(not(feature = "conformity_tests"))]
 pub extern "C" fn partition_a() {
+    let mut msg: u64 = 0xAAAAAAAAAAAAAAAA;
     loop {
         uart::MiniUart::send_str("A");
+        let mut status = apex::RETURN_CODE_TYPE::NO_ERROR;
+        apex::WRITE_SAMPLING_MESSAGE(1, &mut msg as *mut _ as u64, 8, &mut status);
         unsafe {
             for _ in 0..5_000_000 { core::arch::asm!("nop"); }
         }
@@ -77,7 +81,7 @@ pub extern "C" fn partition_b() {
         uart::MiniUart::send_str("B");
         unsafe {
             counter += 1;
-            // Native Partitions can implement raw DO-178C / A653 business logic here natively.
+            // Native Partitions now linked to DO-178C APEX Bounds cleanly!
             for _ in 0..5_000_000 { core::arch::asm!("nop"); }
         }
     }
