@@ -18,3 +18,7 @@ qemu: $(KERNEL_IMG)
 clean:
 	cargo clean
 	rm -f $(KERNEL_IMG)
+	rm -rf deploy
+
+package: all
+	python3 tools/arinc665_packager.py
