@@ -141,3 +141,23 @@ STATEMENT: >>>
 The kernel shall provide a secure interface intercepting SVC (Supervisor Call) instructions issued natively by EL0 partitions to enact safe Sampling Port memory operations on behalf of the partition.
 >>>
 [/SECTION]
+
+[SECTION]
+TITLE: System Deployment & Configuration
+
+[REQUIREMENT]
+UID: OSAVI-CFG-300
+DAL: A
+TITLE: ARINC 653 Independent Build Framework
+STATEMENT: >>>
+The kernel partition parameters shall be explicitly abstracted away from the core execution logic, compiling bounds natively from an offline ARINC 653 XML System Configuration Blueprint.
+>>>
+
+[REQUIREMENT]
+UID: OSAVI-CFG-301
+DAL: A
+TITLE: ARINC 665 Loadable Software Packaging
+STATEMENT: >>>
+The compiled Flight Kernel and Configuration Data shall be securely bundled alongside formal Cyclic Redundancy Checks (CRC-32) spanning structured Load Upload Payload (.LUP) and Support (.LUS) parameters tied mathematically to a formal Header (.LUH).
+>>>
+[/SECTION]
