@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ARINC_653_Module MajorFrameMs="20">
+    <PartitionSchedule>
+        <!-- Defines the physical execution window allocations for the IMA stack -->
+        <Partition Id="0" Name="FlightControl" EntryPoint="partition_a" WindowDurationMs="10" />
+        <Partition Id="1" Name="Navigation" EntryPoint="partition_b" WindowDurationMs="10" />
+    </PartitionSchedule>
+    <ConnectionTable>
+        <!-- Formally allocates Memory Routes safely offline prior natively -> Exception Engine. -->
+        <SamplingPort Id="1" Name="AltitudeTelemetry" MaxMessageSize="64" Direction="SOURCE" />
+        <SamplingPort Id="2" Name="NavigationData" MaxMessageSize="64" Direction="DESTINATION" />
+    </ConnectionTable>
+</ARINC_653_Module>

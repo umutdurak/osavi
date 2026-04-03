@@ -1,38 +1,34 @@
-// Strict Kernel-space encapsulation for cross-partition communication
+use crate::config_gen;
 
+#[repr(C)]
+#[derive(Copy, Clone)]
 pub struct SamplingPort {
-    pub active: bool,
-    pub payload: [u8; 16],
+    pub payload: [u8; 256],
+    pub length: u64,
 }
 
-impl SamplingPort {
-    const fn new() -> Self {
-        Self {
-            active: false,
-            payload: [0; 16],
-        }
+const EMPTY_PORT: SamplingPort = SamplingPort { payload: [0; 256], length: 0 };
+
+// ARINC 653 bounds restrict run-time array sizing dynamically. Limits are explicitly allocated.
+static mut SAMPLING_PORTS: [SamplingPort; 16] = [EMPTY_PORT; 16];
+
+pub fn write_port(port_id: u64, data: u64) -> Result<(), ()> {
+    // Structural bounds cleanly trap implicitly mapping to HM arrays naturally.
+    if port_id as usize >= config_gen::MAX_SAMPLING_PORTS || port_id > 15 {
+        return Err(());
     }
-}
-
-// We rely on static memory encapsulated deeply in the BSS so partitions (EL0)
-// cannot access it directly, avoiding catastrophic spatial contamination.
-// Partitions MUST use SVC hypercalls.
-static mut SHARED_PORT: SamplingPort = SamplingPort::new();
-
-pub fn write_port(data: u64) {
     unsafe {
-        // Ferries a 64-bit integer straight into the payload channel
-        core::ptr::write_volatile(SHARED_PORT.payload.as_mut_ptr() as *mut u64, data);
-        SHARED_PORT.active = true;
+        core::ptr::write_volatile(SAMPLING_PORTS[port_id as usize].payload.as_mut_ptr() as *mut u64, data);
+        SAMPLING_PORTS[port_id as usize].length = 8;
     }
+    Ok(())
 }
 
-pub fn read_port() -> u64 {
+pub fn read_port(port_id: u64) -> Result<u64, ()> {
+    if port_id as usize >= config_gen::MAX_SAMPLING_PORTS || port_id > 15 {
+        return Err(());
+    }
     unsafe {
-        if SHARED_PORT.active {
-            core::ptr::read_volatile(SHARED_PORT.payload.as_ptr() as *const u64)
-        } else {
-            0 // Empty state
-        }
+        Ok(core::ptr::read_volatile(SAMPLING_PORTS[port_id as usize].payload.as_ptr() as *const u64))
     }
 }

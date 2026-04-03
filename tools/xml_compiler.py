@@ -33,12 +33,23 @@ pub fn load_xml_partitions() {
     
     footer = "}\n"
     
+    # 2. Evaluate Communication Corridors dynamically isolating limit boundaries
+    max_port_id = 1
+    connections = root.find("ConnectionTable")
+    if connections is not None:
+        for port in connections.findall("SamplingPort"):
+            p_id = int(port.get("Id", "0"))
+            if p_id > max_port_id:
+                max_port_id = p_id
+    
     with open("src/config_gen.rs", "w") as f:
         f.write(header)
         for p in partitions:
             f.write(f"    // Loading: {p[1]} (Duration: {p[3]}ms)\n")
             f.write(f"    sched::add_partition({p[0]}, crate::{p[2]});\n")
         f.write(footer)
+        f.write(f"\n// Dynamically bounded Memory Vector explicitly tracking ARINC Interfaces.\n")
+        f.write(f"pub const MAX_SAMPLING_PORTS: usize = {max_port_id + 1};\n")
 
     print(f"[IMA DEPLOYMENT BUILDER] Successfully generated src/config_gen.rs parsing {len(partitions)} Partitions directly off ARINC 653 Blueprint.")
 

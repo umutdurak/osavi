@@ -10,3 +10,6 @@ pub fn load_xml_partitions() {
     // Loading: Navigation (Duration: 10ms)
     sched::add_partition(1, crate::partition_b);
 }
+
+// Dynamically bounded Memory Vector explicitly tracking ARINC Interfaces.
+pub const MAX_SAMPLING_PORTS: usize = 3;
