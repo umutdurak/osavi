@@ -5,10 +5,10 @@ use crate::sched;
 
 #[cfg(not(feature = "conformity_tests"))]
 pub fn load_xml_partitions() {
-    // Loading: FlightControl (Duration: 10ms)
-    sched::add_partition(0, crate::partition_a);
-    // Loading: Navigation (Duration: 10ms)
-    sched::add_partition(1, crate::partition_b);
+    // Loading: FlightControl onto Core 0 (Duration: 10ms)
+    sched::add_partition(0, 0, crate::partition_a);
+    // Loading: Navigation onto Core 1 (Duration: 10ms)
+    sched::add_partition(1, 1, crate::partition_b);
 }
 
 // Dynamically bounded Memory Vector explicitly tracking ARINC Interfaces.

@@ -60,7 +60,7 @@ pub extern "C" fn rust_sync_handler(ctx: *mut ExceptionContext) {
             let data = unsafe { *(msg_addr as *const u64) };
             
             if ports::write_port(port_id, data).is_err() {
-                handle_fault(FaultType::IllegalRequest, sched::current_partition_id());
+                handle_fault(FaultType::IllegalRequest, sched::current_partition_id() as usize);
             } else {
                 ctx_ref.x0 = 0; // RETURN_CODE_TYPE::NO_ERROR
                 MiniUart::send_str("[KERNEL SVC] Partition broadcasted a sample string.\n");
@@ -80,10 +80,10 @@ pub extern "C" fn rust_sync_handler(ctx: *mut ExceptionContext) {
                 ctx_ref.x1 = 8; // LENGTH
                 MiniUart::send_str("[KERNEL SVC] Partition sampled message successfully.\n");
             } else {
-                handle_fault(FaultType::IllegalRequest, sched::current_partition_id());
+                handle_fault(FaultType::IllegalRequest, sched::current_partition_id() as usize);
             }
         } else {
-            handle_fault(FaultType::IllegalRequest, sched::current_partition_id());
+            handle_fault(FaultType::IllegalRequest, sched::current_partition_id() as usize);
         }
 
         // Advance ELR safely
@@ -93,7 +93,7 @@ pub extern "C" fn rust_sync_handler(ctx: *mut ExceptionContext) {
 
     // Checking for fatal memory Data or Instruction Aborts (Lower/Current EL)
     if ec == 0x24 || ec == 0x20 || ec == 0x25 {
-        handle_fault(FaultType::MemoryViolation, sched::current_partition_id());
+        handle_fault(FaultType::MemoryViolation, sched::current_partition_id() as usize);
         
         // Trap the fault into an infinite holding pattern. 
         // The hardware timer interrupt will seamlessly switch us *away* into the next partition.

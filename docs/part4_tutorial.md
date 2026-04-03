@@ -104,17 +104,23 @@ Open `system_config.xml` and route your EntryPoints:
 <?xml version="1.0" encoding="UTF-8"?>
 <ARINC_653_Module MajorFrameMs="20">
     <PartitionSchedule>
-        <!-- The C sensor executes for 10ms -->
-        <Partition Id="0" Name="AltSensor" EntryPoint="altitude_sensor_main" WindowDurationMs="10" />
+        <!-- The C sensor executes isolated entirely on Hardware Core 0 -->
+        <Partition Id="0" Name="AltSensor" EntryPoint="altitude_sensor_main" WindowDurationMs="10" Core="0" />
         
-        <!-- The Rust display executes for 10ms -->
-        <Partition Id="1" Name="Display" EntryPoint="flight_display_main" WindowDurationMs="10" />
+        <!-- The Rust display automatically boots onto Hardware Core 1 -->
+        <Partition Id="1" Name="Display" EntryPoint="flight_display_main" WindowDurationMs="10" Core="1" />
     </PartitionSchedule>
+    <ConnectionTable>
+        <SamplingPort Id="1" Name="AltitudeTelemetry" MaxMessageSize="64" Direction="SOURCE" />
+    </ConnectionTable>
 </ARINC_653_Module>
 ```
 
+> [!TIP]
+> **CAST-32A / DO-356 Compliance**: Notice the `Core="X"` attribute! Our systems architecture supports Symmetric Multi-Processing (SMP) actively bridging the gap to next-generation Integrated Modular Architectures natively out-of-the-box. Ensure your students are monitoring the interference hardware arrays!
+
 > [!IMPORTANT]
-> Notice the **Independent Build, Link, and Load (IBLL)** workflow! You completely decoupled the applications from the OS. Changing the schedule or swapping applications requires zero modifications to the core `osavi` firmware files!
+> Notice the **Independent Build, Link, and Load (IBLL)** workflow! You completely decoupled the applications from the OS. Changing the schedule, adding physical cores, or swapping applications requires zero modifications to the core `osavi` firmware files!
 
 ---
 

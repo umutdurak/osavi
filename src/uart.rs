@@ -24,6 +24,7 @@ fn delay(count: u32) {
 }
 
 pub struct MiniUart;
+pub static UART_LOCK: crate::lock::Spinlock = crate::lock::Spinlock::new();
 
 impl MiniUart {
     pub fn init() {
@@ -63,11 +64,13 @@ impl MiniUart {
     }
 
     pub fn send_str(s: &str) {
+        UART_LOCK.lock(); // Aggressively isolates the Core executing protecting interference patterns natively
         for c in s.chars() {
             if c == '\n' {
                 Self::send_char('\r');
             }
             Self::send_char(c);
         }
+        UART_LOCK.unlock();
     }
 }

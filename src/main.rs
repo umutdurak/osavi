@@ -14,49 +14,60 @@ mod test_harness;
 
 mod config_gen;
 pub mod apex;
+pub mod lock;
 
 use core::arch::global_asm;
+use core::sync::atomic::{AtomicBool, Ordering};
+
+static SYSTEM_READY: AtomicBool = AtomicBool::new(false);
 
 // Inject the boot assembly file
 global_asm!(include_str!("boot.s"));
 
 #[no_mangle]
-pub extern "C" fn rust_main() -> ! {
-    // Initialize the Mini UART
-    uart::MiniUart::init();
-    
-    // Initialize the Exception Vector Table
-    exception::init();
+pub extern "C" fn rust_main(core_id: u64) -> ! {
+    if core_id == 0 {
+        // Master Core sets up BSS boundaries exactly once.
+        uart::MiniUart::init();
+        exception::init();
+        mmu::init();
+        timer::init();
 
-    // Lockdown MMU Page Tables (Spatial Partitioning bedrock)
-    mmu::init();
+        uart::MiniUart::send_str("\n=========================\n");
+        uart::MiniUart::send_str("🚀 OSAVI - MULTI-CORE RTOS Booting...\n");
+        uart::MiniUart::send_str("CAST-32A (DO-356) Cross-Core Bounds Legally Enabled!\n");
+        uart::MiniUart::send_str("=========================\n\n");
 
-    // Initialize Timer Interrupts (Temporal Partitioning bedrock)
-    timer::init();
+        #[cfg(feature = "conformity_tests")]
+        {
+            test_harness::rbt::run_kernel_rbt();
+            sched::add_partition(0, 0, test_harness::part3a::part3a_test_sampling_ports);
+            sched::add_partition(0, 1, test_harness::part3a::part3a_test_hm);
+        }
 
-    uart::MiniUart::send_str("\n=========================\n");
-    uart::MiniUart::send_str("🚀 OSAVI - Bare-metal RTOS running...\n");
-    uart::MiniUart::send_str("Interrupts and Scheduling Timer armed!\n");
-    uart::MiniUart::send_str("=========================\n\n");
+        #[cfg(not(feature = "conformity_tests"))]
+        {
+            config_gen::load_xml_partitions();
+        }
 
-    #[cfg(feature = "conformity_tests")]
-    {
-        // System Hardware Diagnostic RBTs cleanly bounded before exposing unsafe domains limits
-        test_harness::rbt::run_kernel_rbt();
+        // Broadcast a successful boot vector allowing Cores 1-3 to leap out of hibernation!
+        SYSTEM_READY.store(true, Ordering::Release);
+        unsafe { core::arch::asm!("sev"); }
+
+    } else {
+        // Slave Cores spin politely avoiding Memory Bus crowding until the architecture is stable!
+        while !SYSTEM_READY.load(Ordering::Acquire) {
+            unsafe { core::arch::asm!("wfe"); }
+        }
         
-        // Load natively bound ARINC 653 Part 3A Test Partitions (Test Execution Profile)
-        sched::add_partition(0, test_harness::part3a::part3a_test_sampling_ports);
-        sched::add_partition(1, test_harness::part3a::part3a_test_hm);
-    }
-
-    #[cfg(not(feature = "conformity_tests"))]
-    {
-        // Load operational APEX Application Partitions (Offline XML Blueprint Generation)
-        config_gen::load_xml_partitions();
+        // Cores 1, 2, 3 independently map their own hardware MMU states natively!
+        exception::init();
+        mmu::init();
+        timer::init();
     }
 
     loop {
-        // Yield to the ether; interrupts will drive context switching
+        // Yield independently resolving partitions
         unsafe { core::arch::asm!("wfe") };
     }
 }

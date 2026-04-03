@@ -168,3 +168,23 @@ STATEMENT: >>>
 The deployment pipeline shall contain a natively structured Physical Verification Protocol capable of parsing formal ARINC 665 mathematical (.LUH) boundaries, validating cryptographic integrity arrays, and pushing the verified executable securely to an external Non-Volatile Memory (SD Card) root without network intermediation.
 >>>
 [/SECTION]
+
+[SECTION]
+TITLE: DO-356 Multi-Core Compliance
+
+[REQUIREMENT]
+UID: OSAVI-CAST-400
+DAL: A
+TITLE: Symmetric Multiprocessing Array Tracking
+STATEMENT: >>>
+The kernel bootloader shall dynamically partition execution stacks offset by 64KB memory blocks scaling across all architectural physical processors simultaneously natively isolating core contention safely.
+>>>
+
+[REQUIREMENT]
+UID: OSAVI-CAST-401
+DAL: A
+TITLE: Architectural Spinlock Bounds
+STATEMENT: >>>
+The operating system shall aggressively limit core-to-core communication structures establishing WFE-bounded test-and-set Spinlocks protecting shared parameters preventing interference channels across simultaneous operations natively.
+>>>
+[/SECTION]

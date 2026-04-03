@@ -2,19 +2,19 @@
     "ARINC_665_Format": "Educational_JSON_Implementation",
     "Part_Number": "OSAVI-AERO-01",
     "Target_Hardware_ID": "RPI-ZERO-2W",
-    "Total_Size_Bytes": 8396,
+    "Total_Size_Bytes": 9074,
     "Payloads": [
         {
             "Filename": "OSAVI001.LUP",
             "Type": "Data File (Binary Executable Kernel)",
-            "Size_Bytes": 7635,
-            "CRC32": "C4D3862E"
+            "Size_Bytes": 8282,
+            "CRC32": "94259DAF"
         },
         {
             "Filename": "OSAVI001.LUS",
             "Type": "Support File (ARINC 653 XML Schema)",
-            "Size_Bytes": 761,
-            "CRC32": "6C396A50"
+            "Size_Bytes": 792,
+            "CRC32": "A94AD69F"
         }
     ]
 }
