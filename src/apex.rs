@@ -2,14 +2,16 @@
 #![allow(non_snake_case)]
 #![allow(dead_code)]
 
-// APEX DO-178C Variable Bounds
+// ARINC 653 Part 4 type definitions
 pub type SYSTEM_TIME_TYPE = u64;
 pub type MESSAGE_ADDR_TYPE = u64;
 pub type MESSAGE_SIZE_TYPE = u64;
 pub type SAMPLING_PORT_ID_TYPE = u64;
+pub type PROCESS_ID_TYPE = u64;
+pub type SEMAPHORE_ID_TYPE = u64;
 
 #[repr(C)]
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Copy, Clone)]
 pub enum RETURN_CODE_TYPE {
     NO_ERROR = 0,
     NO_ACTION = 1,
@@ -20,7 +22,17 @@ pub enum RETURN_CODE_TYPE {
     TIMED_OUT = 6,
 }
 
-/// Natively abstracts Memory Tunnels routing standard Application Logic explicitly down into Assembly Exceptions safely.
+#[repr(C)]
+#[derive(Debug, PartialEq, Eq, Copy, Clone)]
+pub enum OPERATING_MODE_TYPE {
+    IDLE = 0,
+    COLD_START = 1,
+    WARM_START = 2,
+    NORMAL = 3,
+}
+
+// ---- Sampling Ports (SVC 1, 2) ----
+
 #[no_mangle]
 pub extern "C" fn WRITE_SAMPLING_MESSAGE(
     SAMPLING_PORT_ID: SAMPLING_PORT_ID_TYPE,
@@ -29,17 +41,16 @@ pub extern "C" fn WRITE_SAMPLING_MESSAGE(
     RETURN_CODE: &mut RETURN_CODE_TYPE,
 ) {
     let err_code: u64;
-    let target_svc: u64 = 1;
     unsafe {
         core::arch::asm!(
             "svc #0",
-            inlateout("x0") target_svc => err_code,
+            inlateout("x0") 1u64 => err_code,
             in("x1") SAMPLING_PORT_ID,
             in("x2") MESSAGE_ADDR,
             in("x3") LENGTH,
         );
     }
-    *RETURN_CODE = if err_code == 0 { RETURN_CODE_TYPE::NO_ERROR } else { RETURN_CODE_TYPE::INVALID_PARAM };
+    *RETURN_CODE = return_code_from(err_code);
 }
 
 #[no_mangle]
@@ -52,16 +63,256 @@ pub extern "C" fn READ_SAMPLING_MESSAGE(
 ) {
     let err_code: u64;
     let mut out_len: u64;
-    let target_svc: u64 = 2;
+    let mut out_valid: u64;
     unsafe {
         core::arch::asm!(
             "svc #0",
-            inlateout("x0") target_svc => err_code,
+            inlateout("x0") 2u64 => err_code,
             inlateout("x1") SAMPLING_PORT_ID => out_len,
             in("x2") MESSAGE_ADDR,
+            lateout("x5") out_valid,
         );
     }
     *LENGTH = out_len;
-    *VALIDITY = 1;
-    *RETURN_CODE = if err_code == 0 { RETURN_CODE_TYPE::NO_ERROR } else { RETURN_CODE_TYPE::NO_ACTION };
+    *VALIDITY = out_valid;
+    *RETURN_CODE = return_code_from(err_code);
+}
+
+// ---- Partition Management (SVC 3, 4) ----
+
+#[no_mangle]
+pub extern "C" fn GET_PARTITION_STATUS(
+    PARTITION_ID: &mut u64,
+    OPERATING_MODE: &mut OPERATING_MODE_TYPE,
+    RETURN_CODE: &mut RETURN_CODE_TYPE,
+) {
+    let err_code: u64;
+    let mut pid: u64;
+    let mut mode: u64;
+    unsafe {
+        core::arch::asm!(
+            "svc #0",
+            inlateout("x0") 3u64 => err_code,
+            lateout("x1") pid,
+            lateout("x2") mode,
+        );
+    }
+    *PARTITION_ID = pid;
+    *OPERATING_MODE = match mode {
+        0 => OPERATING_MODE_TYPE::IDLE,
+        1 => OPERATING_MODE_TYPE::COLD_START,
+        2 => OPERATING_MODE_TYPE::WARM_START,
+        _ => OPERATING_MODE_TYPE::NORMAL,
+    };
+    *RETURN_CODE = return_code_from(err_code);
+}
+
+#[no_mangle]
+pub extern "C" fn SET_PARTITION_MODE(
+    OPERATING_MODE: OPERATING_MODE_TYPE,
+    RETURN_CODE: &mut RETURN_CODE_TYPE,
+) {
+    let err_code: u64;
+    unsafe {
+        core::arch::asm!(
+            "svc #0",
+            inlateout("x0") 4u64 => err_code,
+            in("x1") OPERATING_MODE as u64,
+        );
+    }
+    *RETURN_CODE = return_code_from(err_code);
+}
+
+// ---- Process Management (SVC 5, 6, 7) ----
+
+#[no_mangle]
+pub extern "C" fn CREATE_PROCESS(
+    ENTRY_POINT: u64,
+    PRIORITY: u64,
+    PROCESS_ID: &mut PROCESS_ID_TYPE,
+    RETURN_CODE: &mut RETURN_CODE_TYPE,
+) {
+    let err_code: u64;
+    let mut pid: u64;
+    unsafe {
+        core::arch::asm!(
+            "svc #0",
+            inlateout("x0") 5u64 => err_code,
+            inlateout("x1") ENTRY_POINT => pid,
+            in("x2") PRIORITY,
+        );
+    }
+    *PROCESS_ID = pid;
+    *RETURN_CODE = return_code_from(err_code);
+}
+
+#[no_mangle]
+pub extern "C" fn START(
+    PROCESS_ID: PROCESS_ID_TYPE,
+    RETURN_CODE: &mut RETURN_CODE_TYPE,
+) {
+    let err_code: u64;
+    unsafe {
+        core::arch::asm!(
+            "svc #0",
+            inlateout("x0") 6u64 => err_code,
+            in("x1") PROCESS_ID,
+        );
+    }
+    *RETURN_CODE = return_code_from(err_code);
+}
+
+#[no_mangle]
+pub extern "C" fn GET_MY_ID(
+    PROCESS_ID: &mut PROCESS_ID_TYPE,
+    RETURN_CODE: &mut RETURN_CODE_TYPE,
+) {
+    let err_code: u64;
+    let mut pid: u64;
+    unsafe {
+        core::arch::asm!(
+            "svc #0",
+            inlateout("x0") 7u64 => err_code,
+            lateout("x1") pid,
+        );
+    }
+    *PROCESS_ID = pid;
+    *RETURN_CODE = return_code_from(err_code);
+}
+
+// ---- Time Management (SVC 8, 9) ----
+
+#[no_mangle]
+pub extern "C" fn GET_TIME(
+    SYSTEM_TIME: &mut SYSTEM_TIME_TYPE,
+    RETURN_CODE: &mut RETURN_CODE_TYPE,
+) {
+    let err_code: u64;
+    let mut tick: u64;
+    unsafe {
+        core::arch::asm!(
+            "svc #0",
+            inlateout("x0") 8u64 => err_code,
+            lateout("x1") tick,
+        );
+    }
+    *SYSTEM_TIME = tick;
+    *RETURN_CODE = return_code_from(err_code);
+}
+
+#[no_mangle]
+pub extern "C" fn TIMED_WAIT(
+    DELAY_TIME: SYSTEM_TIME_TYPE,
+    RETURN_CODE: &mut RETURN_CODE_TYPE,
+) {
+    let err_code: u64;
+    unsafe {
+        core::arch::asm!(
+            "svc #0",
+            inlateout("x0") 9u64 => err_code,
+            in("x1") DELAY_TIME,
+        );
+    }
+    *RETURN_CODE = return_code_from(err_code);
+}
+
+// ---- Semaphores (SVC 11, 12, 13) ----
+
+#[no_mangle]
+pub extern "C" fn CREATE_SEMAPHORE(
+    CURRENT_VALUE: u64,
+    MAXIMUM_VALUE: u64,
+    SEMAPHORE_ID: &mut SEMAPHORE_ID_TYPE,
+    RETURN_CODE: &mut RETURN_CODE_TYPE,
+) {
+    let err_code: u64;
+    let mut sid: u64;
+    unsafe {
+        core::arch::asm!(
+            "svc #0",
+            inlateout("x0") 11u64 => err_code,
+            inlateout("x1") CURRENT_VALUE => sid,
+            in("x2") MAXIMUM_VALUE,
+        );
+    }
+    *SEMAPHORE_ID = sid;
+    *RETURN_CODE = return_code_from(err_code);
+}
+
+#[no_mangle]
+pub extern "C" fn WAIT_SEMAPHORE(
+    SEMAPHORE_ID: SEMAPHORE_ID_TYPE,
+    RETURN_CODE: &mut RETURN_CODE_TYPE,
+) {
+    let err_code: u64;
+    unsafe {
+        core::arch::asm!(
+            "svc #0",
+            inlateout("x0") 12u64 => err_code,
+            in("x1") SEMAPHORE_ID,
+        );
+    }
+    *RETURN_CODE = return_code_from(err_code);
+}
+
+#[no_mangle]
+pub extern "C" fn SIGNAL_SEMAPHORE(
+    SEMAPHORE_ID: SEMAPHORE_ID_TYPE,
+    RETURN_CODE: &mut RETURN_CODE_TYPE,
+) {
+    let err_code: u64;
+    unsafe {
+        core::arch::asm!(
+            "svc #0",
+            inlateout("x0") 13u64 => err_code,
+            in("x1") SEMAPHORE_ID,
+        );
+    }
+    *RETURN_CODE = return_code_from(err_code);
+}
+
+// ---- Health Monitoring (SVC 14) ----
+
+#[no_mangle]
+pub extern "C" fn REPORT_APPLICATION_MESSAGE(
+    MESSAGE_IDENTIFIER: u64,
+    RETURN_CODE: &mut RETURN_CODE_TYPE,
+) {
+    let err_code: u64;
+    unsafe {
+        core::arch::asm!(
+            "svc #0",
+            inlateout("x0") 14u64 => err_code,
+            in("x1") MESSAGE_IDENTIFIER,
+        );
+    }
+    *RETURN_CODE = return_code_from(err_code);
+}
+
+// ---- Debug (SVC 10, not part of ARINC 653) ----
+
+pub fn DEBUG_PRINT(msg: &str) {
+    unsafe {
+        core::arch::asm!(
+            "svc #0",
+            in("x0") 10u64,
+            in("x1") msg.as_ptr() as u64,
+            in("x2") msg.len() as u64,
+        );
+    }
+}
+
+// ---- Helpers ----
+
+fn return_code_from(code: u64) -> RETURN_CODE_TYPE {
+    match code {
+        0 => RETURN_CODE_TYPE::NO_ERROR,
+        1 => RETURN_CODE_TYPE::NO_ACTION,
+        2 => RETURN_CODE_TYPE::NOT_AVAILABLE,
+        3 => RETURN_CODE_TYPE::INVALID_PARAM,
+        4 => RETURN_CODE_TYPE::INVALID_CONFIG,
+        5 => RETURN_CODE_TYPE::INVALID_MODE,
+        6 => RETURN_CODE_TYPE::TIMED_OUT,
+        _ => RETURN_CODE_TYPE::INVALID_PARAM,
+    }
 }

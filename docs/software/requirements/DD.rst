@@ -1,17 +1,39 @@
 Data Dictionary (DD)
 ====================
 
-The Data Dictionary traces primary logical execution Types natively integrated spanning the DO-178C architecture bounds reliably defining internal metrics perfectly smoothly!
+Type definitions used across the ARINC 653 APEX interface and kernel internals.
 
-APEX Standard Return Codes
---------------------------
-* ``NO_ERROR (0)``: Formal completion limits natively executed safely.
-* ``NOT_AVAILABLE (1)``: Logical interface missing target allocation mapping improperly.
-* ``INVALID_PARAM (2)``: Structural argument mismatch avoiding corrupted hardware triggers safely tracking bounds efficiently natively.
-* ``INVALID_CONFIG (3)``: Offline ARINC mappings lacking explicit bounds natively defining errors efficiently logically tracking paths stably.
-
-Hardware Limits and Structural Types
+APEX Return Codes (RETURN_CODE_TYPE)
 ------------------------------------
-* ``MESSAGE_SIZE_TYPE (u64)``: 64-bit bounds natively mirroring AArch64 physical vector boundaries explicitly.
-* ``SAMPLING_PORT_ID (u64)``: Discrete bounded routing variables isolated globally tracing explicit XML arrays offline mapping safely!
-* ``SYSTEM_TIME_TYPE (u64)``: Nanosecond precision bounds integrating timer loops explicitly.
+* ``NO_ERROR (0)``: Service completed successfully.
+* ``NO_ACTION (1)``: Request valid but no action was taken.
+* ``NOT_AVAILABLE (2)``: Requested resource not available (e.g., semaphore at zero).
+* ``INVALID_PARAM (3)``: Invalid parameter (e.g., port ID out of range).
+* ``INVALID_CONFIG (4)``: Configuration error.
+* ``INVALID_MODE (5)``: Operation not permitted in current mode.
+* ``TIMED_OUT (6)``: Operation timed out.
+
+Operating Modes (OPERATING_MODE_TYPE)
+-------------------------------------
+* ``IDLE (0)``: Partition is not executing.
+* ``COLD_START (1)``: Partition initialization (full reset).
+* ``WARM_START (2)``: Partition initialization (partial state preserved).
+* ``NORMAL (3)``: Partition is running normally.
+
+Type Aliases
+------------
+* ``SYSTEM_TIME_TYPE (u64)``: System tick count from the ARM virtual timer counter.
+* ``MESSAGE_SIZE_TYPE (u64)``: Size of a sampling port message in bytes.
+* ``MESSAGE_ADDR_TYPE (u64)``: Address of a message buffer.
+* ``SAMPLING_PORT_ID_TYPE (u64)``: Sampling port identifier (matches XML ConnectionTable).
+* ``PROCESS_ID_TYPE (u64)``: Process identifier within a partition.
+* ``SEMAPHORE_ID_TYPE (u64)``: Semaphore identifier.
+
+Hardware Constants
+------------------
+* ``PARTITION_BASE (0x200000)``: Physical base address of partition memory regions.
+* ``PARTITION_SIZE (0x200000)``: Size of each partition's memory region (2MB).
+* ``MAX_PARTITIONS (8)``: Maximum partitions supported per system.
+* ``MAX_PROCESSES_PER_PARTITION (4)``: Maximum processes within one partition.
+* ``MAX_SEMAPHORES (16)``: Maximum semaphores in the system.
+* ``MAX_SAMPLING_PORTS``: Derived from XML configuration at build time.

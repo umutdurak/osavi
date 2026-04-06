@@ -3,25 +3,38 @@ TITLE: Software Coding Standard (SCS)
 
 [TEXT]
 STATEMENT: >>>
-This standard mathematically dictates the syntactic rules and limitations utilized during the synthesis of the OSAVI Rust-based Firmware spanning DAL C execution boundaries globally.
+This standard defines the coding rules for OSAVI kernel development under DO-178C DAL C.
 <<<
 
 [SECTION]
-TITLE: Memory Safety Limitations
+TITLE: Memory Safety Rules
 
 [TEXT]
 STATEMENT: >>>
-1. **Dynamic Allocation Matrix**: The system shall absolutely strictly leverage the `#![no_std]` environment configuration. The `alloc` libraries are formally forbidden ensuring structural fragmentation does not cause unexpected DAL traps!
-2. **Panic Triggers**: The implicit execution of `unwrap()` or `expect()` is formally banned within the execution logic avoiding unstructured termination triggers. 
-3. **Unsafe Encapsulation**: The utilization of `unsafe {}` bounds is severely constrained natively strictly to interacting across volatile AArch64 hardware memory matrices exclusively!
+1. **No standard library**: The kernel uses `#![no_std]`. The `alloc` crate is not used. All memory is statically allocated.
+2. **No panicking unwraps**: `unwrap()` and `expect()` are prohibited in kernel code. Errors are handled via `Result` return types.
+3. **Unsafe scope**: `unsafe` blocks are permitted only for: (a) AArch64 assembly instructions, (b) volatile hardware register access, (c) static mutable access with documented safety invariants.
 <<<
 [/SECTION]
 
 [SECTION]
-TITLE: Data Structures and Typing
+TITLE: Data Structures and FFI
 
 [TEXT]
 STATEMENT: >>>
-All memory parameters crossing between C language Partitions horizontally interacting with the OSAVI backend explicitly trace `#[repr(C)]` layouts preserving byte alignments exactly!
+1. All types shared between C and Rust partitions use `#[repr(C)]` to guarantee ABI-compatible memory layout.
+2. APEX function signatures match the ARINC 653 Part 4 naming conventions (uppercase, underscore-separated).
+3. The `#[no_mangle]` attribute is applied to all functions callable from C or from the exception vector table.
+<<<
+[/SECTION]
+
+[SECTION]
+TITLE: Comment and Documentation Rules
+
+[TEXT]
+STATEMENT: >>>
+1. Comments describe what the code does, not how obvious it is.
+2. Filler adjectives (e.g., "natively," "securely," "dynamically") are avoided. Comments use precise technical language.
+3. Module-level doc comments (`///`) describe the purpose and ARINC 653 context of each module.
 <<<
 [/SECTION]

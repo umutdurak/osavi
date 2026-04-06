@@ -3,32 +3,33 @@ TITLE: Software Development Plan (SDP)
 
 [TEXT]
 STATEMENT: >>>
-This document specifies the software development processes, rules, and toolchains defining the structural generation boundaries of the OSAVI firmware executable mapping cleanly against DO-178C DAL C limits.
+This document specifies the development processes, tools, and workflows for producing the OSAVI kernel under DO-178C DAL C.
 <<<
 
 [SECTION]
-TITLE: Development Environment and Tool Qualification
+TITLE: Development Environment and Tools
 
 [TEXT]
 STATEMENT: >>>
-The primary development matrix utilizes macOS development targets cross-compiling to `aarch64-unknown-none`.
+Development targets macOS/Linux hosts, cross-compiling to `aarch64-unknown-none`.
 
-**Tool Selection:**
-1. **Rust (`rustc`) Engine**: The core operating system natively targets isolated Memory Safe limits via the `#![no_std]` invocation. Cargo bounds link tracking cleanly.
-2. **Clang / LLVM**: Legacy Application execution boundaries executing C code (`apps/app.c`) compile to detached bare-metal object formats bounding APEX interactions explicitly.
-3. **Python 3 ARINC 665 Packager**: Structural configurations generate the Loadable Software Part (LSP), utilizing offline `.xml` evaluations natively binding cryptographic CRCs.
+**Tools:**
+1. **Rust (rustc, cargo)**: Core kernel. `#![no_std]`, no allocator, no external dependencies.
+2. **Clang/LLVM**: C application partitions compiled to bare-metal AArch64 objects.
+3. **Python 3**: XML configuration compiler, ARINC 665 packager, SD card flasher.
+4. **QEMU**: `qemu-system-aarch64 -M raspi3b` for emulated testing.
 
-Under DO-330 (Tool Qualification Document), the GitHub Actions builder script and Python Configuration packager must be formally evaluated tracking TQL-5 limits for DAL C software processing mapping structural deployment parameters seamlessly!
+Under DO-330, the compiler and build tools require TQL-5 qualification for DAL C software.
 <<<
 [/SECTION]
 
 [SECTION]
-TITLE: Independent Build, Link, and Load (IBLL) Workflow
+TITLE: IBLL Workflow
 
 [TEXT]
 STATEMENT: >>>
-OSAVI rigorously enforces the architectural segregation defined by ARINC 653 Part 4 IBLL workflows. Hardware executions (Application Logic) NEVER dynamically interface internally inside the OS payload execution bounds natively. 
+OSAVI enforces Independent Build, Link, and Load (IBLL) as required by ARINC 653 Part 4. Application partitions are compiled separately and bound to the schedule via `system_config.xml`. Changing the partition schedule or adding partitions requires no modifications to the kernel source code — only the XML configuration changes.
 
-Students parameterize `system_config.xml` routing `EntryPoint` identifiers structurally. The python compiler binds limits building configuration structures natively decoupled structurally from user modifications.
+The Python XML compiler (`tools/xml_compiler.py`) generates `src/config_gen.rs` containing the partition load sequence and port bounds, decoupling application configuration from kernel code.
 <<<
 [/SECTION]

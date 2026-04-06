@@ -8,6 +8,8 @@ mod hm;
 mod ports;
 mod mmu;
 mod sched;
+mod process;
+mod semaphore;
 
 #[cfg(feature = "conformity_tests")]
 mod test_harness;
@@ -21,28 +23,39 @@ use core::sync::atomic::{AtomicBool, Ordering};
 
 static SYSTEM_READY: AtomicBool = AtomicBool::new(false);
 
-// Inject the boot assembly file
 global_asm!(include_str!("boot.s"));
+
+// C partition entry points (linked from apps/*.o).
+// Extern "C" functions are unsafe to call, so we wrap them in safe trampolines
+// that the scheduler can invoke directly.
+#[cfg(not(feature = "conformity_tests"))]
+mod c_partitions {
+    extern "C" { fn altitude_sensor_main(); }
+
+    #[no_mangle]
+    pub extern "C" fn altitude_sensor_trampoline() {
+        unsafe { altitude_sensor_main(); }
+    }
+}
 
 #[no_mangle]
 pub extern "C" fn rust_main(core_id: u64) -> ! {
     if core_id == 0 {
-        // Master Core sets up BSS boundaries exactly once.
         uart::MiniUart::init();
         exception::init();
         mmu::init();
-        timer::init();
+        timer::init_core(0);
 
         uart::MiniUart::send_str("\n=========================\n");
-        uart::MiniUart::send_str("🚀 OSAVI - MULTI-CORE RTOS Booting...\n");
-        uart::MiniUart::send_str("CAST-32A (DO-356) Cross-Core Bounds Legally Enabled!\n");
+        uart::MiniUart::send_str("OSAVI - ARINC 653 Core Software\n");
+        uart::MiniUart::send_str("Target: BCM2710 Cortex-A53 (Pi Zero 2 W)\n");
         uart::MiniUart::send_str("=========================\n\n");
 
         #[cfg(feature = "conformity_tests")]
         {
             test_harness::rbt::run_kernel_rbt();
-            sched::add_partition(0, 0, test_harness::part3a::part3a_test_sampling_ports);
-            sched::add_partition(0, 1, test_harness::part3a::part3a_test_hm);
+            sched::add_partition(0, 0, test_harness::part3a::part3a_test_sampling_ports, 10);
+            sched::add_partition(0, 1, test_harness::part3a::part3a_test_hm, 10);
         }
 
         #[cfg(not(feature = "conformity_tests"))]
@@ -50,51 +63,50 @@ pub extern "C" fn rust_main(core_id: u64) -> ! {
             config_gen::load_xml_partitions();
         }
 
-        // Broadcast a successful boot vector allowing Cores 1-3 to leap out of hibernation!
         SYSTEM_READY.store(true, Ordering::Release);
         unsafe { core::arch::asm!("sev"); }
 
     } else {
-        // Slave Cores spin politely avoiding Memory Bus crowding until the architecture is stable!
         while !SYSTEM_READY.load(Ordering::Acquire) {
             unsafe { core::arch::asm!("wfe"); }
         }
-        
-        // Cores 1, 2, 3 independently map their own hardware MMU states natively!
+
         exception::init();
         mmu::init();
-        timer::init();
+        timer::init_core(core_id);
     }
 
+    // Idle loop: timer IRQs drive partition scheduling
     loop {
-        // Yield independently resolving partitions
         unsafe { core::arch::asm!("wfe") };
     }
 }
 
+// Flight Display Partition (Rust): reads altitude from Sampling Port 1.
+// Runs at EL0 with spatial isolation. Uses DEBUG_PRINT SVC for output
+// since UART MMIO is kernel-only.
 #[cfg(not(feature = "conformity_tests"))]
-pub extern "C" fn partition_a() {
-    let mut msg: u64 = 0xAAAAAAAAAAAAAAAA;
-    loop {
-        uart::MiniUart::send_str("A");
-        let mut status = apex::RETURN_CODE_TYPE::NO_ERROR;
-        apex::WRITE_SAMPLING_MESSAGE(1, &mut msg as *mut _ as u64, 8, &mut status);
-        unsafe {
-            for _ in 0..5_000_000 { core::arch::asm!("nop"); }
-        }
-    }
-}
+#[no_mangle]
+pub extern "C" fn flight_display_main() {
+    let mut altitude: u64 = 0;
+    let mut len: apex::MESSAGE_SIZE_TYPE = 0;
+    let mut valid: u64 = 0;
+    let mut status = apex::RETURN_CODE_TYPE::NO_ERROR;
 
-#[cfg(not(feature = "conformity_tests"))]
-pub extern "C" fn partition_b() {
-    let mut counter = 0;
     loop {
-        uart::MiniUart::send_str("B");
-        unsafe {
-            counter += 1;
-            // Native Partitions now linked to DO-178C APEX Bounds cleanly!
-            for _ in 0..5_000_000 { core::arch::asm!("nop"); }
+        apex::READ_SAMPLING_MESSAGE(
+            1,
+            &mut altitude as *mut _ as u64,
+            &mut len,
+            &mut valid,
+            &mut status,
+        );
+
+        if valid == 1 {
+            apex::DEBUG_PRINT("[PFD] Altitude updated.\n");
         }
+
+        unsafe { for _ in 0..100_000u64 { core::arch::asm!("nop"); } }
     }
 }
 

@@ -1,29 +1,51 @@
+use core::arch::asm;
 use crate::uart::MiniUart;
 
-// Core 0 Interrupt Control on Pi 3 / Zero 2 W
-const CORE0_TIMER_IRQCNTL: *mut u32 = 0x4000_0040 as *mut u32;
-
-pub fn init() {
-    unsafe {
-        // 1. Give the timer a timeout value (e.g. 25 million cycles approx 1/2 sec)
-        set_timeout(25_000_000);
-
-        // 2. Enable the Virtual Timer
-        let cntv_ctl: u64 = 1; 
-        core::arch::asm!("msr cntv_ctl_el0, {}", in(reg) cntv_ctl);
-
-        // 3. Route the Virtual Timer IRQ (bit 3) to Core 0
-        core::ptr::write_volatile(CORE0_TIMER_IRQCNTL, 1 << 3);
-    }
-    MiniUart::send_str("System Timer initialized.\n");
+/// Read the ARM generic timer frequency (ticks per second).
+/// On Pi Zero 2 W this is typically 54 MHz; on QEMU raspi3b it varies.
+fn timer_freq() -> u64 {
+    let freq: u64;
+    unsafe { asm!("mrs {}, cntfrq_el0", out(reg) freq); }
+    freq
 }
 
-pub fn set_timeout(cycles: u64) {
+/// Initialize the virtual timer for a specific core.
+/// Each core has its own timer and IRQ routing register.
+pub fn init_core(core_id: u64) {
     unsafe {
-        core::arch::asm!("msr cntv_tval_el0, {}", in(reg) cycles);
+        // Set initial timeout (10ms default)
+        set_timeout_ms(10);
+
+        // Enable the virtual timer (CNTV_CTL_EL0 bit 0 = enable)
+        let cntv_ctl: u64 = 1;
+        asm!("msr cntv_ctl_el0, {}", in(reg) cntv_ctl);
+
+        // Route virtual timer IRQ (bit 3) to this core.
+        // Per-core IRQ control registers: 0x40000040 + core_id * 4
+        let irq_ctrl = (0x4000_0040 + core_id * 4) as *mut u32;
+        core::ptr::write_volatile(irq_ctrl, 1 << 3);
+    }
+    if core_id == 0 {
+        MiniUart::send_str("System timer initialized.\n");
     }
 }
 
+/// Set the timer to fire after the given number of raw ticks.
+pub fn set_timeout(ticks: u64) {
+    unsafe {
+        asm!("msr cntv_tval_el0, {}", in(reg) ticks);
+    }
+}
+
+/// Set the timer to fire after the given number of milliseconds.
+/// Reads CNTFRQ_EL0 to compute the correct tick count.
+pub fn set_timeout_ms(ms: u64) {
+    let ticks = (timer_freq() / 1000) * ms;
+    set_timeout(ticks);
+}
+
+/// Acknowledge the timer interrupt and re-arm with a default value.
+/// The scheduler will override this with the correct partition window duration.
 pub fn handle_irq() {
-    set_timeout(25_000_000); // Re-arm timer (approx 0.5s)
+    set_timeout_ms(10);
 }

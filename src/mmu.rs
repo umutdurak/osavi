@@ -1,81 +1,183 @@
 use core::arch::asm;
 use crate::uart::MiniUart;
 
-// System memory attributes in MAIR_EL1
-const MAIR_DEVICE_NGNRNE: u64 = 0b00000000; // 0x00 Device-nGnRnE memory
-const MAIR_NORMAL_NOCACHE: u64 = 0b01000100; // 0x44 Normal memory, Non-cacheable
+// Memory Attribute Indirection Register (MAIR_EL1) encodings
+const MAIR_DEVICE_NGNRNE: u64 = 0x00; // Device-nGnRnE: no gathering, no reordering, no early ack
+const MAIR_NORMAL_NOCACHE: u64 = 0x44; // Normal memory, non-cacheable
 
-const ATTR_DEVICE: u64 = 0;
-const ATTR_NORMAL: u64 = 1;
+const ATTR_DEVICE: u64 = 0; // MAIR index 0
+const ATTR_NORMAL: u64 = 1; // MAIR index 1
 
-// Translation table flags
-const PT_DESCRIPTOR: u64 = 3; // Defines next-level table
-const PT_BLOCK: u64 = 1;      // Defines a memory block 
+// Page table descriptor types
+const PT_TABLE: u64 = 3;  // Next-level table descriptor
+const PT_BLOCK: u64 = 1;  // Block descriptor (1GB at L1, 2MB at L2)
 
-const PT_AF: u64 = 1 << 10;       // Access flag
-const PT_SH_INNER: u64 = 3 << 8;  // Inner shareable
-const PT_AP_USER_RW: u64 = 1 << 6;// Unprivileged (EL0) Read/Write Permissions
-const PT_MEM_NX: u64 = 1u64 << 54;// Execute-never (XN)
+// Block descriptor attribute bits
+const PT_AF: u64 = 1 << 10;       // Access flag (must be set to avoid access-flag faults)
+const PT_SH_INNER: u64 = 3 << 8;  // Inner shareable (coherent across cores)
+const PT_AP_EL0_RW: u64 = 1 << 6; // AP[1]=1: grant EL0 read/write access
+const PT_UXN: u64 = 1u64 << 54;   // User execute-never
+const PT_PXN: u64 = 1u64 << 53;   // Privileged execute-never
 
-// Static representation of a 4KB Granule Translation Page Table
+/// Maximum number of partitions the system supports
+pub const MAX_PARTITIONS: usize = 8;
+/// Physical base address of partition memory (block 1, right after kernel)
+pub const PARTITION_BASE: u64 = 0x20_0000;
+/// Size of each partition's memory region (one 2MB block)
+pub const PARTITION_SIZE: u64 = 0x20_0000;
+
+/// 4KB-aligned page table with 512 entries (covers 1GB via L2 or 512GB via L1)
 #[repr(C, align(4096))]
+#[derive(Copy, Clone)]
 pub struct PageTable {
     pub entries: [u64; 512],
 }
 
-// We will statically allocate our translation tables.
-// A 1GB identity map requires 1 x Level 1 (PGD) and 1 x Level 2 (PMD)
-static mut L1_TABLE: PageTable = PageTable { entries: [0; 512] };
-static mut L2_TABLE: PageTable = PageTable { entries: [0; 512] };
+const EMPTY_PT: PageTable = PageTable { entries: [0; 512] };
 
+// Kernel page tables: no EL0 access anywhere
+static mut KERNEL_L1: PageTable = EMPTY_PT;
+static mut KERNEL_L2: PageTable = EMPTY_PT;
+
+// Per-partition page tables: only own 2MB region allows EL0 data access
+static mut PART_L1: [PageTable; MAX_PARTITIONS] = [EMPTY_PT; MAX_PARTITIONS];
+static mut PART_L2: [PageTable; MAX_PARTITIONS] = [EMPTY_PT; MAX_PARTITIONS];
+
+/// Initialize the MMU with kernel-only page tables.
+/// Called once per core during boot. All memory is EL1-accessible, no EL0 access.
 pub fn init() {
     unsafe {
-        // 1. Configure the Memory Attribute Indirection Register (MAIR_EL1)
-        let mair = (MAIR_DEVICE_NGNRNE << (ATTR_DEVICE * 8)) | (MAIR_NORMAL_NOCACHE << (ATTR_NORMAL * 8));
+        // 1. Configure memory attribute types
+        let mair = (MAIR_DEVICE_NGNRNE << (ATTR_DEVICE * 8))
+                 | (MAIR_NORMAL_NOCACHE << (ATTR_NORMAL * 8));
         asm!("msr mair_el1, {}", in(reg) mair);
 
-        // 2. Setup Page Tables (Identity Mapping first 1GB of physical limits on Pi Zero 2)
-        let l2_addr = &raw const L2_TABLE as u64;
-        
-        // Link the very first L1 entry across to our flat L2 mapping table
-        L1_TABLE.entries[0] = l2_addr | PT_DESCRIPTOR;
+        // 2. Kernel L1: first entry → L2 table, second entry → ARM local peripherals
+        let l2_addr = &raw const KERNEL_L2 as u64;
+        KERNEL_L1.entries[0] = l2_addr | PT_TABLE;
 
-        // Map the first 1GB into the L2 table (consisting of 512 blocks of 2MB each)
+        // ARM local peripherals at 0x40000000 (timer IRQ control, mailboxes).
+        // Mapped as 1GB device block at L1[1], kernel-only access.
+        KERNEL_L1.entries[1] = 0x4000_0000 | PT_AF | PT_BLOCK | PT_SH_INNER
+            | (ATTR_DEVICE << 2) | PT_UXN | PT_PXN;
+
+        // 3. Kernel L2: identity-map first 1GB as 512 × 2MB blocks, all EL1-only
         for i in 0..512 {
-            let phys_addr = (i as u64) * 0x20_0000; // Move forward in 2MB chunks
-            let mut attr = PT_AF | PT_AP_USER_RW | PT_BLOCK | PT_SH_INNER;
-            
-            // On BCM2710A1 / BCM2837, the Memory-Mapped IO section begins at 0x3F00_0000
-            if phys_addr >= 0x3F00_0000 {
-                // Trap this as MMIO boundary: Device bounds, enforce No Execute
-                attr |= (ATTR_DEVICE << 2) | PT_MEM_NX;
+            let phys = (i as u64) * 0x20_0000;
+            let mut attr = PT_AF | PT_BLOCK | PT_SH_INNER | PT_UXN;
+
+            if phys >= 0x3F00_0000 {
+                // BCM2710 MMIO region: device memory, no execute at any level
+                attr |= (ATTR_DEVICE << 2) | PT_PXN;
             } else {
-                // General RAM boundary: Normal memory access allowed
+                // RAM: normal memory, kernel-only
                 attr |= ATTR_NORMAL << 2;
             }
-
-            L2_TABLE.entries[i] = phys_addr | attr;
+            KERNEL_L2.entries[i] = phys | attr;
         }
 
-        // 3. Configure the Translation Control Register (TCR_EL1)
-        // TxSZ = 25 (allowing 39-bit virtual address limits), TG0 = 4KB Granule
-        let tcr: u64 = (1 << 20) | (0b10 << 12) | (0b11 << 8) | 25; // IPS 32-bit, SH0 Inner, ORGN0 WB/WA
+        // 4. Translation Control Register: 39-bit VA, 4KB granule
+        let tcr: u64 = (1 << 20)     // IPS: 32-bit physical addresses
+                     | (0b10 << 12)   // TG0: 4KB granule
+                     | (0b11 << 8)    // SH0: inner shareable
+                     | 25;            // T0SZ: 39-bit virtual addresses
         asm!("msr tcr_el1, {}", in(reg) tcr);
 
-        // 4. Map the hardware Translation Table Base Register (TTBR0_EL1)
-        let ttbr0 = &raw const L1_TABLE as u64;
+        // 5. Point TTBR0 to kernel page tables
+        let ttbr0 = &raw const KERNEL_L1 as u64;
         asm!("msr ttbr0_el1, {}", in(reg) ttbr0);
 
-        // 5. System Control Register override (SCTLR_EL1): Activate the MMU Switch
+        // 6. Enable MMU + caches
         let mut sctlr: u64;
         asm!("mrs {}, sctlr_el1", out(reg) sctlr);
-        sctlr |= 1;          // The 'M' Bit (Enable MMU)
-        sctlr |= (1 << 2);   // The 'C' Bit (Enable Data Cache)
-        sctlr |= (1 << 12);  // The 'I' Bit (Enable Instruction Cache)
+        sctlr |= 1;         // M: enable MMU
+        sctlr |= 1 << 2;    // C: enable data cache
+        sctlr |= 1 << 12;   // I: enable instruction cache
         asm!("msr sctlr_el1, {}", in(reg) sctlr);
-        
-        // Execute an Instruction Synchronization Barrier to fully flush stale pipelines
         asm!("isb");
     }
-    MiniUart::send_str("⚙️  MMU activated: 1GB Identity Map spanning RAM and MMIO.\n");
+    MiniUart::send_str("MMU activated: kernel identity map (EL1-only).\n");
+}
+
+/// Build page tables for a partition. Enforces spatial isolation:
+/// - Partition's own 2MB block: EL0 read/write/execute (data + code)
+/// - Kernel block 0: EL0 execute-only (code lives here, no data access)
+/// - All other blocks: EL1-only (other partitions, unused memory)
+/// - MMIO: EL1-only (partitions access hardware through APEX services)
+pub fn init_partition_tables(partition_id: usize) {
+    if partition_id >= MAX_PARTITIONS { return; }
+
+    // This partition's 2MB block index in the L2 table
+    // Block 0 = kernel, Block 1 = partition 0, Block 2 = partition 1, ...
+    let own_block = 1 + partition_id;
+
+    unsafe {
+        // L1[0] → partition's own L2 table
+        let l2_addr = &raw const PART_L2[partition_id] as u64;
+        PART_L1[partition_id].entries[0] = l2_addr | PT_TABLE;
+
+        // L1[1] = ARM local peripherals, EL1-only
+        PART_L1[partition_id].entries[1] = 0x4000_0000 | PT_AF | PT_BLOCK | PT_SH_INNER
+            | (ATTR_DEVICE << 2) | PT_UXN | PT_PXN;
+
+        // L2: map first 1GB with per-block permissions
+        for i in 0..512 {
+            let phys = (i as u64) * 0x20_0000;
+            let mut attr = PT_AF | PT_BLOCK | PT_SH_INNER;
+
+            if phys >= 0x3F00_0000 {
+                // MMIO: device memory, kernel-only, no execute
+                attr |= (ATTR_DEVICE << 2) | PT_UXN | PT_PXN;
+            } else if i == own_block {
+                // Partition's own memory: normal, EL0 read/write/execute
+                attr |= (ATTR_NORMAL << 2) | PT_AP_EL0_RW;
+            } else if i == 0 {
+                // Kernel code (block 0): EL0 can execute but not read/write data.
+                // AP=00 (EL1-only data access), UXN=0 (EL0 execute allowed).
+                // This lets partitions call APEX functions whose code is in the kernel
+                // binary. A production system would use IBLL to link partition code
+                // at partition-specific addresses instead.
+                attr |= ATTR_NORMAL << 2;
+            } else {
+                // Other partitions / unused: kernel-only, no EL0 execute
+                attr |= (ATTR_NORMAL << 2) | PT_UXN;
+            }
+
+            PART_L2[partition_id].entries[i] = phys | attr;
+        }
+    }
+}
+
+/// Switch TTBR0 to a partition's page tables. Called during context switch
+/// to enforce spatial isolation for the next partition.
+pub fn switch_to_partition(partition_id: usize) {
+    if partition_id >= MAX_PARTITIONS { return; }
+    unsafe {
+        // Encode ASID in TTBR0[63:48] for TLB tagging
+        let ttbr = (&raw const PART_L1[partition_id] as u64)
+                 | ((partition_id as u64 + 1) << 48);
+        asm!(
+            "msr ttbr0_el1, {val}",
+            "isb",
+            "tlbi vmalle1",  // Invalidate all EL1 TLB entries
+            "dsb sy",
+            "isb",
+            val = in(reg) ttbr
+        );
+    }
+}
+
+/// Switch back to kernel page tables (no EL0 access anywhere).
+pub fn switch_to_kernel() {
+    unsafe {
+        let ttbr = &raw const KERNEL_L1 as u64;
+        asm!(
+            "msr ttbr0_el1, {val}",
+            "isb",
+            "tlbi vmalle1",
+            "dsb sy",
+            "isb",
+            val = in(reg) ttbr
+        );
+    }
 }

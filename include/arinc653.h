@@ -3,22 +3,34 @@
 
 #include <stdint.h>
 
+/* ARINC 653 Part 4 Type Definitions */
+
 typedef uint64_t SYSTEM_TIME_TYPE;
 typedef uint64_t MESSAGE_ADDR_TYPE;
 typedef uint64_t MESSAGE_SIZE_TYPE;
 typedef uint64_t SAMPLING_PORT_ID_TYPE;
+typedef uint64_t PROCESS_ID_TYPE;
+typedef uint64_t SEMAPHORE_ID_TYPE;
 
 typedef enum {
-    NO_ERROR = 0,
-    NO_ACTION = 1,
+    NO_ERROR      = 0,
+    NO_ACTION     = 1,
     NOT_AVAILABLE = 2,
     INVALID_PARAM = 3,
     INVALID_CONFIG = 4,
-    INVALID_MODE = 5,
-    TIMED_OUT = 6
+    INVALID_MODE  = 5,
+    TIMED_OUT     = 6
 } RETURN_CODE_TYPE;
 
-// C-Application Standard Foreign Function Interface Bounds 
+typedef enum {
+    IDLE       = 0,
+    COLD_START = 1,
+    WARM_START = 2,
+    NORMAL     = 3
+} OPERATING_MODE_TYPE;
+
+/* Sampling Ports */
+
 void WRITE_SAMPLING_MESSAGE(
     SAMPLING_PORT_ID_TYPE SAMPLING_PORT_ID,
     MESSAGE_ADDR_TYPE MESSAGE_ADDR,
@@ -34,4 +46,74 @@ void READ_SAMPLING_MESSAGE(
     RETURN_CODE_TYPE *RETURN_CODE
 );
 
-#endif // ARINC653_H
+/* Partition Management */
+
+void GET_PARTITION_STATUS(
+    uint64_t *PARTITION_ID,
+    OPERATING_MODE_TYPE *OPERATING_MODE,
+    RETURN_CODE_TYPE *RETURN_CODE
+);
+
+void SET_PARTITION_MODE(
+    OPERATING_MODE_TYPE OPERATING_MODE,
+    RETURN_CODE_TYPE *RETURN_CODE
+);
+
+/* Process Management */
+
+void CREATE_PROCESS(
+    uint64_t ENTRY_POINT,
+    uint64_t PRIORITY,
+    PROCESS_ID_TYPE *PROCESS_ID,
+    RETURN_CODE_TYPE *RETURN_CODE
+);
+
+void START(
+    PROCESS_ID_TYPE PROCESS_ID,
+    RETURN_CODE_TYPE *RETURN_CODE
+);
+
+void GET_MY_ID(
+    PROCESS_ID_TYPE *PROCESS_ID,
+    RETURN_CODE_TYPE *RETURN_CODE
+);
+
+/* Time Management */
+
+void GET_TIME(
+    SYSTEM_TIME_TYPE *SYSTEM_TIME,
+    RETURN_CODE_TYPE *RETURN_CODE
+);
+
+void TIMED_WAIT(
+    SYSTEM_TIME_TYPE DELAY_TIME,
+    RETURN_CODE_TYPE *RETURN_CODE
+);
+
+/* Semaphores */
+
+void CREATE_SEMAPHORE(
+    uint64_t CURRENT_VALUE,
+    uint64_t MAXIMUM_VALUE,
+    SEMAPHORE_ID_TYPE *SEMAPHORE_ID,
+    RETURN_CODE_TYPE *RETURN_CODE
+);
+
+void WAIT_SEMAPHORE(
+    SEMAPHORE_ID_TYPE SEMAPHORE_ID,
+    RETURN_CODE_TYPE *RETURN_CODE
+);
+
+void SIGNAL_SEMAPHORE(
+    SEMAPHORE_ID_TYPE SEMAPHORE_ID,
+    RETURN_CODE_TYPE *RETURN_CODE
+);
+
+/* Health Monitoring */
+
+void REPORT_APPLICATION_MESSAGE(
+    uint64_t MESSAGE_IDENTIFIER,
+    RETURN_CODE_TYPE *RETURN_CODE
+);
+
+#endif /* ARINC653_H */

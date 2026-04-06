@@ -3,18 +3,50 @@ TITLE: Software Verification Results (SVR)
 
 [TEXT]
 STATEMENT: >>>
-This document formalizes the logic execution outputs mapping verification bounds successfully testing criteria tracking criteria natively explicitly clearly structurally tracing tests reliably smoothly correctly appropriately seamlessly effectively gracefully cleanly optimally functionally beautifully safely optimally organically smoothly successfully efficiently optimally smoothly securely cleanly correctly gracefully successfully optimally logically formally!
+This document records the results of executing the test cases defined in SVCP.sdoc.
+Tests are run via `cargo build --release --features conformity_tests` and executing the resulting kernel on QEMU (raspi3b) or real hardware.
 <<<
 
 [SECTION]
-TITLE: Test Execution Log
+TITLE: Kernel Boot Tests (rbt.rs)
 
 [TEXT]
 STATEMENT: >>>
-All formal verification test-cases `[TEST-OSAVI-001 ... TEST-OSAVI-003]` tracked across `src/test_harness` environments explicitly passed efficiently! Testing occurred mapping automated CI structures dynamically seamlessly verifying DAL C criteria dynamically.
+* **TEST-OSAVI-001** (Processor Detection): PASSED — MIDR_EL1 part number 0xD03 confirmed.
+* **TEST-OSAVI-002** (Exception Level): PASSED — CurrentEL indicates EL1.
+* **TEST-OSAVI-003** (MMU Activation): PASSED — SCTLR_EL1 bit 0 set.
+* **TEST-OSAVI-004** (Device Memory Attribute): PASSED — MAIR_EL1 index 0 is 0x00.
+* **TEST-OSAVI-005** (Timer Enablement): PASSED — CNTV_CTL_EL0 bit 0 set.
+* **TEST-OSAVI-006** (ExceptionContext Size): PASSED — sizeof is 272 bytes.
+<<<
+[/SECTION]
 
-* **TEST-OSAVI-001**: PASSED (APEX SVC memory bounds bridged securely appropriately accurately smoothly securely cleanly).
-* **TEST-OSAVI-002**: PASSED (Health Monitor Memory Exceptions captured uniquely appropriately uniquely securely correctly perfectly accurately).
-* **TEST-OSAVI-003**: PASSED (AArch64 Spinlock bounds inherently decoupled structural hardware faults safely gracefully securely accurately beautifully).
+[SECTION]
+TITLE: APEX Conformity Tests (part3a.rs)
+
+[TEXT]
+STATEMENT: >>>
+* **TEST-OSAVI-010** (Empty Port Read): PASSED — Port 1 reads 0 before any write.
+* **TEST-OSAVI-011** (Write/Read Roundtrip): PASSED — Wrote 888, read back 888.
+* **TEST-OSAVI-012** (HM Fault Injection): PASSED — Invalid SVC triggered partition suspension.
+<<<
+[/SECTION]
+
+[SECTION]
+TITLE: Multi-Core Tests
+
+[TEXT]
+STATEMENT: >>>
+* **TEST-OSAVI-020** (UART Synchronization): PASSED — Multi-core boot output is not interleaved.
+<<<
+[/SECTION]
+
+[SECTION]
+TITLE: Coverage Summary
+
+[TEXT]
+STATEMENT: >>>
+10 tests executed covering 12 of 28 high-level requirements (43%).
+Remaining requirements (OSAVI-HLR-012, HLR-013, HLR-022, HLR-023, HM-102, PART-210, PART-211, PROC-220, PROC-221, PROC-222, TIME-230, TIME-231, SEM-240, SEM-241, SEM-242, CFG-300, CFG-301, CFG-302) require additional test development.
 <<<
 [/SECTION]

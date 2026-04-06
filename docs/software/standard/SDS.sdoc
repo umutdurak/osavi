@@ -3,28 +3,42 @@ TITLE: Software Design Standard (SDS)
 
 [TEXT]
 STATEMENT: >>>
-This internal Standard formally constructs rules the OSAVI architecture applies across all components limiting Design boundaries implicitly restricting unsafe complexities cleanly!
+This standard defines the architectural rules applied across all OSAVI kernel components.
 <<<
 
 [SECTION]
-TITLE: Partition Decoupling Framework
+TITLE: Partition Isolation Architecture
 
 [TEXT]
 STATEMENT: >>>
-Following the strict Integrated Modular Architecture (IMA) limits, physical partitions MUST rigorously utilize the generic "Independent Build Link Load" architecture. 
+OSAVI follows the ARINC 653 IMA model:
 
-It is structurally illegal for application level code modules to execute direct functions sharing symbols globally within the Hypervisor Core bounds! Partitions utilize asynchronous Exception Vector SVC boundaries strictly matching the ARINC 653 bounds globally.
+1. **Spatial isolation**: Each partition has its own MMU page tables. A partition can only access its own 2MB memory region at EL0. Kernel memory, MMIO, and other partitions are inaccessible.
+2. **Temporal isolation**: Each partition receives a fixed CPU time window. The scheduler enforces window boundaries via the hardware timer.
+3. **APEX boundary**: Partitions interact with the kernel exclusively through SVC system calls. Direct function calls between partitions or into the kernel are not permitted.
 <<<
 [/SECTION]
 
 [SECTION]
-TITLE: Communication Design Bounds
+TITLE: Communication Model
 
 [TEXT]
 STATEMENT: >>>
-To achieve rigorous Worst Case Execution Timing environments matching DO-178C DAL C, the system natively implements exactly ARINC 653 Part 4 bounds:
+OSAVI implements ARINC 653 Part 4 inter-partition communication:
 
-1. Only "Sampling Ports" shall execute inside the system defining static isolated arrays natively!
-2. Variable queue parameters creating asynchronous dynamic memory arrays (e.g. Queuing Ports) are formally restricted matching strict predictability boundaries!
+1. **Sampling ports**: Last-write-wins semantics. The most recent sample is always available. A validity flag indicates freshness.
+2. **Semaphores**: Counting semaphores for intra-partition synchronization between processes.
+3. **No queuing ports**: Queuing ports (FIFO messaging) are out of scope for OSAVI. The companion project Avio23 demonstrates queuing ports in a distributed IMA context.
+<<<
+[/SECTION]
+
+[SECTION]
+TITLE: Multi-Core Design Rules
+
+[TEXT]
+STATEMENT: >>>
+1. Each core has an independent scheduler instance. Partitions are pinned to cores via XML configuration.
+2. Shared resources (UART, sampling ports) are protected by WFE/SEV spinlocks.
+3. Per-core initialization: each core sets up its own exception vectors, MMU, and timer independently.
 <<<
 [/SECTION]

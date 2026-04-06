@@ -1,144 +1,215 @@
 # OSAVI Tutorial: Developing ARINC 653 Part 4 Applications
 
-Welcome to the **OSAVI Application Executive (APEX) Tutorial**! 
+Welcome to the OSAVI Application Executive (APEX) Tutorial.
 
-In this tutorial, you will learn how to build DO-178C compliant Software Partitions for an Integrated Modular Avionics (IMA) architecture. We will strictly adhere to the **ARINC 653 Part 4 (Subset Services)** definition.
+In this tutorial, you will build two isolated software partitions for an Integrated Modular Avionics (IMA) architecture, following the ARINC 653 Part 4 (Subset Services) API. By the end, you will have:
 
-By the end of this module, you will have built:
-1. An **Altitude Sensor Partition** (written in C) that continuously pushes altitude telemetry over an APEX Sampling Port.
-2. A **Flight Display Partition** (written in Rust) that continuously reads the telemetry securely and displays it.
+1. An **Altitude Sensor Partition** (C) that broadcasts telemetry over a Sampling Port.
+2. A **Flight Display Partition** (Rust) that reads the telemetry and displays it.
+
+Both partitions run at EL0 (unprivileged) with full spatial and temporal isolation enforced by the OSAVI kernel.
+
+---
+
+## Core Software vs Application Software (DO-297)
+
+Before writing application code, it helps to understand the boundary.
+
+**Core software** (OSAVI kernel, `src/`) is the platform. It:
+- Boots the hardware and drops to EL1 (kernel mode)
+- Enforces **spatial isolation** via per-partition MMU page tables
+- Enforces **temporal isolation** via time-window scheduling
+- Provides **APEX services** through SVC traps (14 services)
+- Manages **health monitoring** (fault detection, partition suspension)
+- Loads configuration from XML at build time
+
+Core software is certified once per platform.
+
+**Application software** (`apps/`, Rust partitions in `src/main.rs`) is the functional code. It:
+- Runs at EL0 (unprivileged) inside an isolated partition
+- Cannot access UART, GPIO, kernel memory, or other partitions' memory
+- Communicates only through APEX services (system calls)
+- Is certified independently per function
+
+This separation is the essence of DO-297 Integrated Modular Avionics: the platform provides robust partitioning so that applications of different criticality levels can safely share the same hardware.
 
 ---
 
 ## Step 1: The Altitude Sensor (C Language)
 
-ARINC 653 was designed heavily for legacy aerospace languages. To build our altitude sensor, we will create a simple C application.
-
-Create a file named `apps/altitude_sensor.c`:
+ARINC 653 was designed for legacy aerospace languages. Create `apps/altitude_sensor.c`:
 
 ```c
 #include "arinc653.h"
 
 void altitude_sensor_main() {
-    // 1. Define our telemetry data payload (e.g. 35,000 feet)
-    uint64_t current_altitude = 35000;
+    uint64_t current_altitude = 35000;  /* feet */
     RETURN_CODE_TYPE status;
 
     while (1) {
-        // 2. Broadcast the data to Sampling Port 1
+        /* Broadcast altitude to Sampling Port 1 */
         WRITE_SAMPLING_MESSAGE(
-            1,                                      // SAMPLING_PORT_ID
-            (MESSAGE_ADDR_TYPE)&current_altitude,   // MESSAGE_ADDR
-            sizeof(current_altitude),               // LENGTH
-            &status                                 // RETURN_CODE
+            1,                                      /* port ID */
+            (MESSAGE_ADDR_TYPE)&current_altitude,   /* message address */
+            sizeof(current_altitude),               /* length */
+            &status                                 /* return code */
         );
 
-        // In a real application, you would read physical sensor registers here.
+        /* Simulate sensor drift */
         current_altitude += 10;
-        
-        // 3. Yield to the Executive Scheduler (Hardware Timer)
-        // OSAVI preemptively pauses this while loop after 10ms!
+
+        /* The ARINC 653 scheduler preempts this partition
+           at the end of its 10ms time window. */
+        for (volatile int i = 0; i < 100000; i++) {}
     }
 }
 ```
 
-> [!NOTE] 
-> Because this is a strict DO-178C partition, the C application cannot use `#include <stdio.h>`! It has no access to the Mac/Linux generic Operating System. It can *only* speak to the airplane using `#include "arinc653.h"`.
+> **Note:** This partition cannot use `#include <stdio.h>`. It has no access to any general-purpose OS. It can only interact with the aircraft through `#include "arinc653.h"`.
 
 ---
 
 ## Step 2: The Flight Display (Rust Language)
 
-Modern aerospace architectures are transitioning to memory-safe languages. We will build the consumer partition in Rust.
-
-Open `src/main.rs` and append this function:
+Modern aerospace architectures are adopting memory-safe languages. The consumer partition is written in Rust (in `src/main.rs`):
 
 ```rust
-use crate::apex;
-use crate::uart::MiniUart; // Used theoretically for "Display" drawing
-
 #[no_mangle]
 pub extern "C" fn flight_display_main() {
-    let mut altitude_data: u64 = 0;
-    let mut length: apex::MESSAGE_SIZE_TYPE = 0;
-    let mut validity: u64 = 0;
+    let mut altitude: u64 = 0;
+    let mut len: apex::MESSAGE_SIZE_TYPE = 0;
+    let mut valid: u64 = 0;
     let mut status = apex::RETURN_CODE_TYPE::NO_ERROR;
 
     loop {
-        // 1. Read the Sampling Port Memory Corridor (Port 1)
         apex::READ_SAMPLING_MESSAGE(
-            1, 
-            &mut altitude_data as *mut _ as u64, 
-            &mut length, 
-            &mut validity, 
-            &mut status
+            1,
+            &mut altitude as *mut _ as u64,
+            &mut len,
+            &mut valid,
+            &mut status,
         );
 
-        // 2. Parse the Return Code Logic
-        if status == apex::RETURN_CODE_TYPE::NO_ERROR {
-            // Draw to the PFD (Primary Flight Display)
-            // (Using Serial UART as a simulated display output)
-            MiniUart::send_str("[FLIGHT_DISPLAY] Altitude Updated!\n");
-        } else {
-            MiniUart::send_str("[FLIGHT_DISPLAY] Warning: Telemetry Block Dropped.\n");
+        if valid == 1 {
+            apex::DEBUG_PRINT("[PFD] Altitude updated.\n");
         }
 
-        // 3. Yield processor execution inherently
-        unsafe {
-            for _ in 0..5_000_000 { core::arch::asm!("nop"); }
-        }
+        unsafe { for _ in 0..100_000u64 { core::arch::asm!("nop"); } }
     }
 }
 ```
 
+The `DEBUG_PRINT` service is an SVC trap to the kernel, which owns the UART. Partitions cannot write to UART directly because MMIO memory is mapped as EL1-only in the partition's page tables.
+
 ---
 
-## Step 3: Generating the XML Blueprint Configuration
+## Step 3: The XML System Configuration
 
-Currently, your applications are just floating code blocks. The airplane's Kernel has no idea they exist! 
-ARINC 653 mandates that we manually "stitch" them into memory using a formal System Configuration Blueprint.
-
-Open `system_config.xml` and route your EntryPoints:
+ARINC 653 mandates that partitions are bound to the schedule at integration time, not at compile time. Edit `system_config.xml`:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
 <ARINC_653_Module MajorFrameMs="20">
     <PartitionSchedule>
-        <!-- The C sensor executes isolated entirely on Hardware Core 0 -->
-        <Partition Id="0" Name="AltSensor" EntryPoint="altitude_sensor_main" WindowDurationMs="10" Core="0" />
-        
-        <!-- The Rust display automatically boots onto Hardware Core 1 -->
-        <Partition Id="1" Name="Display" EntryPoint="flight_display_main" WindowDurationMs="10" Core="1" />
+        <Partition Id="0" Name="AltSensor"
+                   EntryPoint="c_partitions::altitude_sensor_trampoline"
+                   WindowDurationMs="10" Core="0" />
+        <Partition Id="1" Name="FlightDisplay"
+                   EntryPoint="flight_display_main"
+                   WindowDurationMs="10" Core="1" />
     </PartitionSchedule>
     <ConnectionTable>
-        <SamplingPort Id="1" Name="AltitudeTelemetry" MaxMessageSize="64" Direction="SOURCE" />
+        <SamplingPort Id="1" Name="AltitudeTelemetry"
+                      MaxMessageSize="64" Direction="SOURCE" />
     </ConnectionTable>
 </ARINC_653_Module>
 ```
 
-> [!TIP]
-> **CAST-32A / DO-356 Compliance**: Notice the `Core="X"` attribute! Our systems architecture supports Symmetric Multi-Processing (SMP) actively bridging the gap to next-generation Integrated Modular Architectures natively out-of-the-box. Ensure your students are monitoring the interference hardware arrays!
+Key observations:
+- **MajorFrameMs="20"**: The full schedule repeats every 20ms.
+- **WindowDurationMs="10"**: Each partition gets a guaranteed 10ms CPU budget per major frame.
+- **Core="0"/"1"**: Partitions are pinned to specific hardware cores (CAST-32A compliance).
+- **ConnectionTable**: Defines the sampling ports available for inter-partition communication.
 
-> [!IMPORTANT]
-> Notice the **Independent Build, Link, and Load (IBLL)** workflow! You completely decoupled the applications from the OS. Changing the schedule, adding physical cores, or swapping applications requires zero modifications to the core `osavi` firmware files!
+> **IBLL (Independent Build, Link, and Load):** Changing the schedule, adding partitions, or swapping applications requires zero modifications to the kernel source. Only the XML changes.
 
 ---
 
-## Step 4: Compiling the ARINC 665 Load
+## Step 4: Building and Running
 
-To complete the Avionics Software Supply Chain, we must package the code mathematically to ensure maintenance technicians cannot upload corrupted binaries to the aircraft.
-
-In your terminal, execute:
 ```bash
+# Build the kernel image (compiles C apps, generates config, links everything)
+make
+
+# Run in QEMU emulator
+make qemu
+
+# Package as ARINC 665 Loadable Software Part (LSP)
 make package
+
+# Flash to Raspberry Pi Zero 2 W SD card
+make flash
 ```
 
-**What is happening?**
-1. **Compilation**: The GNU Makefile invokes the LLVM Clang compiler, translating your legacy `C` sensor code into an ARM object (`.o`). It then invokes `cargo`, cross-compiling the `Rust` display program alongside it securely.
-2. **Offline Generation**: The Python Configuration tool statically decodes your XML mappings, converting them into bounded execution jumps locally.
-3. **Packaging**: The resulting executable (`kernel8.img`) is mapped securely into a Deployment directory alongside its DO-178C checksum limits (`CRCs`).
+**What happens during `make`:**
 
-### 🎓 Final Validation
-Look inside your newly generated `deploy/` directory! You have dynamically produced a fully compliant ARINC 665 **Loadable Software Part (LSP)** securely bounded by its `OSAVI001.LUH` Integrity Header mapping your specific Software Partitions. 
+1. **Clang** compiles the C altitude sensor to an ARM object file (`apps/altitude_sensor.o`).
+2. **xml_compiler.py** parses `system_config.xml` and generates `src/config_gen.rs` with the partition schedule and port configuration.
+3. **Cargo** cross-compiles the Rust kernel and links in the C object files.
+4. **llvm-objcopy** extracts the raw binary (`kernel8.img`).
 
-You have successfully executed an entire IMA lifecycle from Application logic to Airworthy Target loads!
+**What happens during `make package`:**
+
+The ARINC 665 packager creates a Loadable Software Part (LSP) in the `deploy/` directory:
+- `OSAVI001.LUP` — the kernel binary
+- `OSAVI001.LUS` — the XML system configuration
+- `OSAVI001.LUH` — integrity header with CRC-32 checksums
+
+---
+
+## Step 5: Understanding the APEX Services
+
+OSAVI implements 14 APEX Part 4 services, all accessible via SVC system calls:
+
+| # | Service | Category |
+|---|---------|----------|
+| 1 | WRITE_SAMPLING_MESSAGE | Inter-partition communication |
+| 2 | READ_SAMPLING_MESSAGE | Inter-partition communication |
+| 3 | GET_PARTITION_STATUS | Partition management |
+| 4 | SET_PARTITION_MODE | Partition management |
+| 5 | CREATE_PROCESS | Process management |
+| 6 | START | Process management |
+| 7 | GET_MY_ID | Process management |
+| 8 | GET_TIME | Time management |
+| 9 | TIMED_WAIT | Time management |
+| 11 | CREATE_SEMAPHORE | Intra-partition synchronization |
+| 12 | WAIT_SEMAPHORE | Intra-partition synchronization |
+| 13 | SIGNAL_SEMAPHORE | Intra-partition synchronization |
+| 14 | REPORT_APPLICATION_MESSAGE | Health monitoring |
+
+All of these are defined in `include/arinc653.h` (for C) and `src/apex.rs` (for Rust).
+
+---
+
+## Step 6: Running the Conformity Tests
+
+OSAVI includes DO-178C Requirements-Based Tests (RBT) that verify the kernel against its high-level requirements:
+
+```bash
+cargo build --release --features conformity_tests
+```
+
+This replaces the application partitions with test partitions that verify:
+- Sampling port read/write operations (OSAVI-PORT-200, OSAVI-PORT-201)
+- Health monitor fault injection (OSAVI-HM-100, OSAVI-HM-101)
+- Hardware initialization (OSAVI-HLR-001 through OSAVI-HLR-022)
+
+Each test prints its DO-178C requirement UID for traceability.
+
+---
+
+## What's Next
+
+This tutorial covers a **single IMA module** (one Raspberry Pi running the OSAVI kernel). In a real aircraft, multiple modules communicate over an AFDX network (ARINC 664).
+
+For multi-module IMA with distributed partitions, AFDX networking, and domain-specific applications (landing gear, fuel management, environmental control), see the companion project **Avio23**.

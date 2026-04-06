@@ -3,43 +3,41 @@ TITLE: Plan for Software Aspects of Certification (PSAC)
 
 [TEXT]
 STATEMENT: >>>
-This Plan for Software Aspects of Certification (PSAC) formally proposes the certification basis and methodologies for the **OSAVI** (Open Source Architecture for Virtualized Avionics) software. OSAVI serves as an educational ARINC 653 Part 4 flight kernel targeting multi-core ARM architectures.
+This PSAC defines the certification basis and methodology for OSAVI, an educational ARINC 653 Part 4 core software implementation targeting multi-core ARM.
 <<<
 
 [SECTION]
-TITLE: System overview
+TITLE: System Overview
 
 [TEXT]
 STATEMENT: >>>
-OSAVI is an Integrated Modular Avionics (IMA) hypervisor explicitly designed to support Symmetric Multi-Processing (SMP). It executes upon the 64-bit Broadcom BCM2837 (Raspberry Pi Cortex-A53) processor. The hypervisor strictly bounds physical hardware peripherals natively isolating spatial domains (via MMU Page Tables) and temporal domains (via the Generic System Timer).
+OSAVI is an Integrated Modular Avionics (IMA) kernel for the BCM2710 Cortex-A53 (Raspberry Pi Zero 2 W). It provides:
 
-The scope of OSAVI encompasses:
-1. Bare-metal bootloading and exception trapping.
-2. An ARINC 653 minimal APEX Application Programming Interface restricting partitions to Sampling Ports.
-3. Health Monitoring execution constraints explicitly logging and suspending malformed requests.
+1. Bare-metal boot with EL2→EL1 transition and multi-core initialization.
+2. Spatial partitioning via per-partition MMU page tables.
+3. Temporal partitioning via time-window scheduling from XML configuration.
+4. 14 ARINC 653 Part 4 APEX services (sampling ports, partition/process/time management, semaphores, health monitoring).
+5. Health monitoring with fault detection and partition suspension.
+6. ARINC 665 deployment packaging with CRC-32 integrity.
 <<<
-
 [/SECTION]
 
 [SECTION]
-TITLE: Certification considerations
+TITLE: Certification Considerations
 
 [TEXT]
 STATEMENT: >>>
-The software is targeted for compliance with **RTCA DO-178C Design Assurance Level (DAL) C**.
-This categorization reflects a "Major" failure condition scope suitable for educational platforms and non-catastrophic flight envelopes.
+The software targets **DO-178C Design Assurance Level (DAL) C**, reflecting a "Major" failure condition classification suitable for educational platforms.
 
-Furthermore, the system claims compliance with **AMC 20-193 / CAST-32A** concerning Multi-Core interference logic. Structural `WFE/SEV` AArch64 Spinlocks natively decouple asynchronous contention mapping directly protecting the `MiniUart` system bus globally.
+Multi-core compliance follows **CAST-32A (DO-356)** guidance. WFE/SEV spinlocks prevent bus contention. Partitions are pinned to specific cores via XML configuration.
 <<<
-
 [/SECTION]
 
 [SECTION]
-TITLE: Software lifecycle
+TITLE: Software Lifecycle
 
 [TEXT]
 STATEMENT: >>>
-OSAVI utilizes an iterative, pull-request driven lifecycle bounded formally by GitHub configurations. Modifications transition sequentially through Requirements Generation, Design Abstraction, Coding, and structural Verification phases.
+OSAVI uses an iterative, pull-request-driven lifecycle managed via git. Changes proceed through requirements, design, coding, and verification phases. All lifecycle data is maintained in the repository under `docs/software/`.
 <<<
-
 [/SECTION]

@@ -3,16 +3,27 @@ TITLE: Software Requirements Standard (SRS)
 
 [TEXT]
 STATEMENT: >>>
-The SRS defines explicitly how OSAVI High Level Requirements mapping the architectural design natively are captured formally preserving DO-178C validation environments.
+This standard defines how OSAVI high-level requirements are authored and maintained.
 <<<
 
 [SECTION]
-TITLE: Grammar and Syntax Identification
+TITLE: Requirements Format
 
 [TEXT]
 STATEMENT: >>>
-1. All OSAVI structural requirements shall leverage the `strictdoc` .sdoc parameter configurations.
-2. Identifiers uniquely track strings leveraging the `OSAVI-HLR-[XXX]` formulation explicitly.
-3. Language grammar must utilize explicit directive boundaries strictly implementing the keyword "shall" dynamically generating legally binding tests efficiently perfectly tracking physical tests implicitly natively!
+1. Requirements are written in StrictDoc `.sdoc` format (see SRD.sdoc).
+2. Each requirement has a unique identifier following the pattern `OSAVI-{category}-{number}`:
+   - `HLR`: Hardware/kernel-level requirements
+   - `HM`: Health monitoring
+   - `PORT`: Sampling port services
+   - `PART`: Partition management services
+   - `PROC`: Process management services
+   - `TIME`: Time management services
+   - `SEM`: Semaphore services
+   - `CFG`: Configuration and deployment
+   - `CAST`: Multi-core (CAST-32A) requirements
+3. Requirements use the keyword "shall" to express binding obligations.
+4. Each requirement includes a DAL assignment (C for all OSAVI requirements).
+5. Requirements that are not self-evident include a RATIONALE field.
 <<<
 [/SECTION]

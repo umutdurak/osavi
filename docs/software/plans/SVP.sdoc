@@ -3,7 +3,7 @@ TITLE: Software Verification Plan (SVP)
 
 [TEXT]
 STATEMENT: >>>
-This SVP traces the methodical boundaries executing structural test sequences ensuring software maps perfectly successfully cleanly to High-Level requirements mapped in the structured `SRD.sdoc` formally!
+This SVP defines the verification strategy for OSAVI, ensuring the implementation satisfies the high-level requirements in SRD.sdoc.
 <<<
 
 [SECTION]
@@ -11,22 +11,27 @@ TITLE: Verification Environments
 
 [TEXT]
 STATEMENT: >>>
-Evaluating hardware exception bounds perfectly cleanly mandates multi-layer testing execution strategies:
-
-1. **Hardware In the Loop (HIL)**: `osavi` firmware payloads (OSAVI001.LUP) deploy physically locally explicitly across Raspberry Pi AArch64 targets tracing UART output strings directly mapping limits.
-2. **QEMU Verification Tunnels**: GitHub Action workflows boot Linux nested `qemu-system-aarch64` architectures generating programmatic trace evaluations automatically confirming kernel execution bounds successfully tracking outputs dynamically.
+1. **Hardware-In-the-Loop (HIL)**: The ARINC 665 LSP (OSAVI001.LUP) is deployed to a Raspberry Pi Zero 2 W. UART serial output (115200 baud) provides test result traces.
+2. **QEMU Emulation**: `qemu-system-aarch64 -M raspi3b` runs the kernel in emulation. UART output is captured via `-serial stdio`.
+3. **CI Pipeline**: Automated builds verify compilation for both default and `conformity_tests` configurations.
 <<<
-
 [/SECTION]
 
 [SECTION]
-TITLE: Requirements-Based Testing (RBT) Methodologies
+TITLE: Requirements-Based Testing (RBT)
 
 [TEXT]
 STATEMENT: >>>
-Under DAL C limits spanning architectural scopes, OSAVI executes explicit Test Environments structurally encapsulated inside the physical kernel framework explicitly naturally.
+DAL C requires requirements-based test coverage of all high-level requirements.
 
-The `src/test_harness/part3a.rs` library executes precise conformity functions mapping formal APEX logic checks efficiently testing structural exception boundaries implicitly targeting the explicit `SRD.sdoc` identifiers safely cleanly explicitly verifying Limits cleanly!
+Tests are implemented in `src/test_harness/`:
+- `rbt.rs`: Kernel-level tests run at EL1 during boot (hardware registers, MMU, timer).
+- `part3a.rs`: APEX conformity tests run as EL0 partitions (sampling ports, health monitor).
+
+Each test function calls `assert_test(condition, req_id, test_name)` which prints a PASS/FAIL line with the DO-178C requirement UID for traceability.
+
+Tests are activated via `cargo build --release --features conformity_tests`.
+
+Test cases and expected results are documented in SVCP.sdoc. Results are recorded in SVR.sdoc.
 <<<
-
 [/SECTION]

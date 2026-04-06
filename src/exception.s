@@ -2,29 +2,25 @@
 .align 11
 exception_vector_table:
     // Current EL with SP0
-    b default_handler // Sync
-    .align 7
-    b default_handler // IRQ
-    .align 7
-    b default_handler // FIQ
-    .align 7
-    b default_handler // SError
-    .align 7
+    b default_handler ; .align 7
+    b default_handler ; .align 7
+    b default_handler ; .align 7
+    b default_handler ; .align 7
 
-    // Current EL with SPx
-    b sync_handler_spx      // Sync (e.g. SVC, Data Abort in kernel)
+    // Current EL with SPx (kernel mode)
+    b sync_handler_spx      // Sync (SVC, Data Abort)
     .align 7
-    b irq_handler_spx       // IRQ (Timer interrupt)
+    b irq_handler_spx       // IRQ (Timer)
     .align 7
     b default_handler       // FIQ
     .align 7
     b default_handler       // SError
     .align 7
 
-    // Lower EL using AArch64
-    b sync_handler_lower    // Sync (e.g. SVC from partition)
+    // Lower EL using AArch64 (partition mode, EL0)
+    b sync_handler_lower    // Sync (SVC from partition)
     .align 7
-    b default_handler       // IRQ
+    b irq_handler_lower     // IRQ (Timer while partition running)
     .align 7
     b default_handler       // FIQ
     .align 7
@@ -37,6 +33,8 @@ exception_vector_table:
     b default_handler ; .align 7
     b default_handler ; .align 7
 
+// Save all registers including SP_EL0 for partition context preservation.
+// Layout: x0-x29 (30 regs), LR, ELR_EL1, SPSR_EL1, SP_EL0 = 34 * 8 = 272 bytes
 .macro save_all
     sub sp, sp, #34 * 8
     stp x0, x1, [sp, #16 * 0]
@@ -57,14 +55,17 @@ exception_vector_table:
 
     mrs x21, elr_el1
     mrs x22, spsr_el1
-    stp x30, x21, [sp, #16 * 15] // Save LR, ELR
-    stp x22, xzr, [sp, #16 * 16] // Save SPSR, Padding
+    mrs x23, sp_el0
+    stp x30, x21, [sp, #16 * 15]  // LR, ELR
+    stp x22, x23, [sp, #16 * 16]  // SPSR, SP_EL0
 .endm
 
+// Restore all registers including SP_EL0, then return via ERET.
 .macro restore_all
-    ldp x22, xzr, [sp, #16 * 16] // Load SPSR
+    ldp x22, x23, [sp, #16 * 16]  // SPSR, SP_EL0
     msr spsr_el1, x22
-    ldp x30, x21, [sp, #16 * 15] // Load LR, ELR
+    msr sp_el0, x23
+    ldp x30, x21, [sp, #16 * 15]  // LR, ELR
     msr elr_el1, x21
 
     ldp x28, x29, [sp, #16 * 14]
@@ -94,10 +95,8 @@ sync_handler_spx:
 
 irq_handler_spx:
     save_all
-    // Pass current SP as first argument
     mov x0, sp
     bl rust_irq_handler
-    // Update stack pointer to returned value
     mov sp, x0
     restore_all
 
@@ -105,6 +104,15 @@ sync_handler_lower:
     save_all
     mov x0, sp
     bl rust_sync_handler
+    restore_all
+
+// Timer IRQ while a partition runs at EL0. Same logic as kernel-mode IRQ:
+// save context, call scheduler for context switch, restore next partition.
+irq_handler_lower:
+    save_all
+    mov x0, sp
+    bl rust_irq_handler
+    mov sp, x0
     restore_all
 
 default_handler:

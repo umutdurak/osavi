@@ -3,32 +3,163 @@ TITLE: Software Design Description (SDD)
 
 [TEXT]
 STATEMENT: >>>
-This document fulfills the DO-178C DAL C objective tracking the exact physical architecture implementation mapping low-level structures securely referencing High-Level requirements correctly.
+This document describes the low-level architecture of the OSAVI kernel, mapping implementation modules to the high-level requirements in SRD.sdoc.
 <<<
 
 [SECTION]
-TITLE: Architectural Design Matrix
+TITLE: Architecture Overview
 
 [TEXT]
 STATEMENT: >>>
-The OSAVI hypervisor deploys a strict Monolithic Dual-Mode architecture spanning EL1 (Kernel Mode) and EL0 (User Mode partitions).
+OSAVI uses a monolithic dual-mode architecture:
+- **EL1 (Kernel)**: Core software — boot, MMU, scheduler, exception handling, APEX services, health monitoring.
+- **EL0 (User)**: Application partitions — isolated, unprivileged, communicate only via SVC.
 
-1. **Bootloader Initialization (`boot.s`)**: The system transitions out from primary EL2 firmware states, distributing physical execution stacks explicitly offset identically across symmetric processor cores guaranteeing CAST-32A initialization stability cleanly.
-2. **Memory Management (`mmu.rs`)**: Structural translation pages decouple AArch64 caching matrices restricting spatial domains tightly executing DO-178C MMU boundary isolation natively!
-3. **Execution Routing (`exception.rs`)**: All Application interactions trace directly via EL0 synchronous `SVC` exception jumps mapping strictly to bounded kernel parameters parsing safe APEX logic cleanly.
+Each partition has its own page tables, stack, and time window. The kernel mediates all hardware access.
 <<<
 [/SECTION]
 
 [SECTION]
-TITLE: Low Level Core Scheduler Execution
+TITLE: Boot Sequence (boot.s)
 
 [TEXT]
 STATEMENT: >>>
-The core memory schedulers function symmetrically utilizing parallel bounded vectors:
-`pub static mut SCHEDULERS: [Scheduler; 4] = ...`
+**Traces**: OSAVI-HLR-001, OSAVI-HLR-002, OSAVI-CAST-400
 
-Each logical processor possesses its own structurally isolated context tracker matching timer exception interrupts seamlessly without crossing synchronization domains necessarily avoiding heavy latency penalties directly!
+1. Read core ID from MPIDR_EL1 (bits [1:0]).
+2. Allocate per-core stack: SP = 0x80000 - (core_id * 0x10000).
+3. Drop from EL2 to EL1 via HCR_EL2/SPSR_EL2/ELR_EL2 + ERET.
+4. Core 0: clear BSS, call rust_main. Cores 1-3: wait on WFE until SYSTEM_READY.
+5. Core 0 initializes UART, exception vectors, MMU, timer, loads partition config from XML.
+6. Core 0 signals secondary cores via SEV. Each secondary core initializes its own MMU and timer.
+<<<
+[/SECTION]
 
-Multi-Core components map explicit Spinlock protections inherently guaranteeing zero contention spanning common peripherals (UART serialization bounding natively!).
+[SECTION]
+TITLE: Memory Management (mmu.rs)
+
+[TEXT]
+STATEMENT: >>>
+**Traces**: OSAVI-HLR-010, OSAVI-HLR-011, OSAVI-HLR-012, OSAVI-HLR-013
+
+Two-level page tables (L1 PGD + L2 PMD) with 4KB granule, 39-bit virtual addresses.
+
+**Kernel tables**: Identity-map first 1GB. All memory is EL1-only. MMIO (0x3F000000+) mapped as Device-nGnRnE with XN. ARM local peripherals (0x40000000) mapped at L1[1].
+
+**Per-partition tables**: One L1+L2 pair per partition. The partition's own 2MB block is EL0 read/write/execute. Kernel block (0) allows EL0 execute (for APEX function code) but not data access. All other blocks are EL1-only.
+
+**Context switch**: `switch_to_partition()` writes TTBR0_EL1 with ASID encoding, issues TLBI + DSB + ISB.
+<<<
+[/SECTION]
+
+[SECTION]
+TITLE: Scheduler (sched.rs)
+
+[TEXT]
+STATEMENT: >>>
+**Traces**: OSAVI-HLR-022, OSAVI-HLR-023
+
+Per-core scheduler: `SCHEDULERS[4]`, each holding up to 8 partitions.
+
+`add_partition()`: Allocates kernel-side stack, sets EL0 stack pointer in partition memory, builds initial ExceptionContext, calls `mmu::init_partition_tables()`.
+
+`schedule()`: Called from timer IRQ. Saves current partition's kernel SP. Finds next active partition (round-robin, skipping suspended). Switches MMU to next partition's page tables. Arms timer for next partition's window duration. Returns next partition's kernel SP.
+
+`suspend_partition()`: Sets `active = false`. Scheduler skips inactive partitions.
+<<<
+[/SECTION]
+
+[SECTION]
+TITLE: Exception Handling (exception.rs, exception.s)
+
+[TEXT]
+STATEMENT: >>>
+**Traces**: OSAVI-HLR-021, OSAVI-HM-100, OSAVI-PORT-200, OSAVI-PORT-201
+
+Exception vector table: 128-byte aligned, 16 vectors. Handles Current EL SPx (kernel sync/IRQ) and Lower EL AArch64 (partition sync/IRQ).
+
+`save_all` macro: saves x0-x29, LR, ELR_EL1, SPSR_EL1, SP_EL0 (34 registers, 272 bytes).
+
+`rust_sync_handler()`: Decodes ESR_EL1 exception class. EC=0x15 (SVC): dispatches to 14 APEX services by syscall number. EC=0x24/0x20/0x25/0x21 (Data/Instruction Abort): routes to health monitor.
+
+`rust_irq_handler()`: Acknowledges timer, calls `schedule()`, returns new SP for context switch.
+<<<
+[/SECTION]
+
+[SECTION]
+TITLE: APEX Services (apex.rs, exception.rs SVC dispatch)
+
+[TEXT]
+STATEMENT: >>>
+**Traces**: OSAVI-PORT-200/201, OSAVI-PART-210/211, OSAVI-PROC-220/221/222, OSAVI-TIME-230/231, OSAVI-SEM-240/241/242, OSAVI-HM-102
+
+14 services dispatched via SVC #0 with service number in x0:
+
+| SVC | Service | Module |
+|-----|---------|--------|
+| 1 | WRITE_SAMPLING_MESSAGE | ports.rs |
+| 2 | READ_SAMPLING_MESSAGE | ports.rs |
+| 3 | GET_PARTITION_STATUS | sched.rs |
+| 4 | SET_PARTITION_MODE | sched.rs |
+| 5 | CREATE_PROCESS | process.rs |
+| 6 | START | process.rs |
+| 7 | GET_MY_ID | process.rs |
+| 8 | GET_TIME | inline (cntvct_el0) |
+| 9 | TIMED_WAIT | process.rs |
+| 11 | CREATE_SEMAPHORE | semaphore.rs |
+| 12 | WAIT_SEMAPHORE | semaphore.rs |
+| 13 | SIGNAL_SEMAPHORE | semaphore.rs |
+| 14 | REPORT_APPLICATION_MESSAGE | hm.rs |
+
+C bindings: `include/arinc653.h`. Rust bindings: `src/apex.rs`.
+<<<
+[/SECTION]
+
+[SECTION]
+TITLE: Health Monitoring (hm.rs)
+
+[TEXT]
+STATEMENT: >>>
+**Traces**: OSAVI-HM-100, OSAVI-HM-101, OSAVI-HM-102
+
+Three fault types: MemoryViolation, IllegalRequest, MathematicalError.
+
+On fault: log fault type and partition ID to UART, call `sched::suspend_partition()`. The suspended partition is skipped by the scheduler on subsequent timer interrupts.
+
+Application-level error reporting via REPORT_APPLICATION_MESSAGE (SVC 14).
+<<<
+[/SECTION]
+
+[SECTION]
+TITLE: Timer (timer.rs)
+
+[TEXT]
+STATEMENT: >>>
+**Traces**: OSAVI-HLR-020, OSAVI-HLR-023
+
+ARM generic virtual timer (CNTV_CTL_EL0, CNTV_TVAL_EL0). Frequency read from CNTFRQ_EL0.
+
+`init_core()`: Per-core initialization. Sets 10ms default timeout, enables timer, routes IRQ via per-core control register (0x40000040 + core_id * 4).
+
+`set_timeout_ms()`: Converts milliseconds to ticks using the hardware frequency.
+
+`handle_irq()`: Re-arms with 10ms default (scheduler overrides with partition window duration).
+<<<
+[/SECTION]
+
+[SECTION]
+TITLE: Configuration (config_gen.rs, xml_compiler.py)
+
+[TEXT]
+STATEMENT: >>>
+**Traces**: OSAVI-CFG-300, OSAVI-CFG-301, OSAVI-CFG-302
+
+`system_config.xml` defines partitions (ID, name, entry point, window duration, core) and sampling ports.
+
+`xml_compiler.py` parses the XML and generates `src/config_gen.rs` containing `load_xml_partitions()` calls and `MAX_SAMPLING_PORTS`.
+
+`arinc665_packager.py` creates ARINC 665 LSP: LUP (binary), LUS (config), LUH (integrity header with CRC-32).
+
+`sd_flasher.py` validates LSP integrity and writes to SD card.
 <<<
 [/SECTION]

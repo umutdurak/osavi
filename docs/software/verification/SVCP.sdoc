@@ -3,51 +3,141 @@ TITLE: Software Verification Cases and Procedures (SVCP)
 
 [TEXT]
 STATEMENT: >>>
-This SVCP defines explicit Requirements-Based Tests (RBT) mapping physical logic execution bounds inherently tracking DO-178C objectives natively via direct UID links! These procedures formally document the evaluations housed natively in `src/test_harness/part3a.rs`.
+This SVCP defines Requirements-Based Tests (RBT) that trace directly to the high-level requirements in SRD.sdoc. Tests are implemented in `src/test_harness/rbt.rs` and `src/test_harness/part3a.rs`.
 <<<
 
 [SECTION]
-TITLE: Traceable Requirements-Based Test Procedures
+TITLE: Kernel Boot Verification (rbt.rs)
 
 [TEST]
 UID: TEST-OSAVI-001
 REFS:
 - TYPE: Parent
-  VALUE: OSAVI-PORT-200
-- TYPE: Parent
-  VALUE: OSAVI-PORT-201
-TITLE: Sampling Port Synchronous Transfer Validations
+  VALUE: OSAVI-HLR-001
+TITLE: Processor Detection
 STATEMENT: >>>
-**Procedure**: The Kernel boots `part3a_test_sampling_ports` tracking APEX loops natively.
-**Action**: Execute `WRITE_SAMPLING_MESSAGE(1, data)` directly matching execution traps.
-**Expected Result**: The synchronous `SVC` exception jump successfully traps passing limits mapping the memory channel perfectly securely into the targeted partition safely safely tracking logical boundaries.
+**Procedure**: Read MIDR_EL1 and verify the part number field.
+**Expected**: Part number 0xD03 (Cortex-A53).
+**Traces**: rbt.rs assert_test for OSAVI-HLR-001.
 <<<
 
 [TEST]
 UID: TEST-OSAVI-002
 REFS:
 - TYPE: Parent
-  VALUE: OSAVI-HM-100
-- TYPE: Parent
-  VALUE: OSAVI-HM-101
-TITLE: Health Monitor Exception Deflection
+  VALUE: OSAVI-HLR-002
+TITLE: Exception Level Verification
 STATEMENT: >>>
-**Procedure**: The Kernel executes `part3a_test_hm` forcing a formal Data Abort (Memory Violation) trap dynamically.
-**Action**: The partition intentionally vectors an illegal read instruction outside internal MMU memory bounds natively strictly!
-**Expected Result**: The hardware intercepts the Exception natively securely transferring execution smoothly straight towards the `handle_fault` abstraction immediately invoking `Application Error` limits structurally avoiding panics exclusively gracefully.
+**Procedure**: Read CurrentEL register during boot.
+**Expected**: CurrentEL >> 2 == 1 (EL1 kernel mode).
+**Traces**: rbt.rs assert_test for OSAVI-HLR-002.
 <<<
 
 [TEST]
 UID: TEST-OSAVI-003
 REFS:
 - TYPE: Parent
+  VALUE: OSAVI-HLR-010
+TITLE: MMU Activation Verification
+STATEMENT: >>>
+**Procedure**: Read SCTLR_EL1 after MMU init.
+**Expected**: Bit 0 (M) is set (MMU enabled).
+**Traces**: rbt.rs assert_test for OSAVI-HLR-010.
+<<<
+
+[TEST]
+UID: TEST-OSAVI-004
+REFS:
+- TYPE: Parent
+  VALUE: OSAVI-HLR-011
+TITLE: Device Memory Attribute Verification
+STATEMENT: >>>
+**Procedure**: Read MAIR_EL1 after MMU init.
+**Expected**: Index 0 attribute is 0x00 (Device-nGnRnE).
+**Traces**: rbt.rs assert_test for OSAVI-HLR-011.
+<<<
+
+[TEST]
+UID: TEST-OSAVI-005
+REFS:
+- TYPE: Parent
+  VALUE: OSAVI-HLR-020
+TITLE: Timer Enablement Verification
+STATEMENT: >>>
+**Procedure**: Read CNTV_CTL_EL0 after timer init.
+**Expected**: Bit 0 is set (timer enabled).
+**Traces**: rbt.rs assert_test for OSAVI-HLR-020.
+<<<
+
+[TEST]
+UID: TEST-OSAVI-006
+REFS:
+- TYPE: Parent
+  VALUE: OSAVI-HLR-021
+TITLE: ExceptionContext Size Verification
+STATEMENT: >>>
+**Procedure**: Static assertion on sizeof(ExceptionContext).
+**Expected**: 272 bytes (34 registers x 8 bytes).
+**Traces**: rbt.rs assert_test for OSAVI-HLR-021.
+<<<
+[/SECTION]
+
+[SECTION]
+TITLE: APEX Conformity Tests (part3a.rs)
+
+[TEST]
+UID: TEST-OSAVI-010
+REFS:
+- TYPE: Parent
+  VALUE: OSAVI-PORT-200
+TITLE: Empty Sampling Port Read
+STATEMENT: >>>
+**Procedure**: Read from sampling port 1 before any write.
+**Expected**: Returns data=0, confirming default empty state.
+**Traces**: part3a.rs assert for OSAVI-PORT-200.
+<<<
+
+[TEST]
+UID: TEST-OSAVI-011
+REFS:
+- TYPE: Parent
+  VALUE: OSAVI-PORT-201
+TITLE: Sampling Port Write/Read Roundtrip
+STATEMENT: >>>
+**Procedure**: Write value 888 to port 1 via WRITE_SAMPLING_MESSAGE, then read back via READ_SAMPLING_MESSAGE.
+**Expected**: Read returns 888.
+**Traces**: part3a.rs assert for OSAVI-PORT-201.
+<<<
+
+[TEST]
+UID: TEST-OSAVI-012
+REFS:
+- TYPE: Parent
+  VALUE: OSAVI-HM-100
+- TYPE: Parent
+  VALUE: OSAVI-HM-101
+TITLE: Health Monitor Fault Injection
+STATEMENT: >>>
+**Procedure**: Issue SVC #0 with x0=99 (invalid syscall number) from a test partition.
+**Expected**: Health monitor detects IllegalRequest fault, suspends the partition, and the scheduler continues with remaining partitions.
+**Traces**: part3a.rs part3a_test_hm for OSAVI-HM-100, OSAVI-HM-101.
+<<<
+[/SECTION]
+
+[SECTION]
+TITLE: Multi-Core Verification
+
+[TEST]
+UID: TEST-OSAVI-020
+REFS:
+- TYPE: Parent
   VALUE: OSAVI-CAST-400
 - TYPE: Parent
   VALUE: OSAVI-CAST-401
-TITLE: CAST-32A Symmetric Concurrency Tracking
+TITLE: Multi-Core UART Synchronization
 STATEMENT: >>>
-**Procedure**: The offline `xml_compiler.py` allocates Partition identifiers routing `<Partition Core="1">` spanning hardware logically securely dynamically!
-**Action**: Both Core 0 and Core 1 explicitly access the `MiniUart` output functions simultaneously generating symmetric loads attempting structural interference inherently!
-**Expected Result**: The formal AArch64 Test-And-Set `Spinlock` correctly blocks asynchronous arrays efficiently sleeping cores securely cleanly avoiding data corruption completely transparently natively.
+**Procedure**: Both Core 0 and Core 1 output to UART simultaneously during boot.
+**Expected**: Spinlock prevents interleaved output. Characters from different cores appear in complete lines, not mixed.
+**Traces**: Observed via UART output during multi-core boot.
 <<<
 [/SECTION]

@@ -3,31 +3,28 @@ TITLE: Software Quality Assurance Plan (SQAP)
 
 [TEXT]
 STATEMENT: >>>
-This SQAP bounds the oversight processes executing across OSAVI engineering structures natively guaranteeing code bounds mirror DO-178C DAL C architectural safety goals effectively correctly.
+This SQAP defines the quality oversight processes for OSAVI under DO-178C DAL C.
 <<<
 
 [SECTION]
-TITLE: Organizational Quality Independence
+TITLE: Quality Independence
 
 [TEXT]
 STATEMENT: >>>
-To execute formal DO-178C evaluations cleanly, Quality Assurance (QA) personnel executing reviews securely MUST remain structurally independent from the original Software Engineer explicitly testing limits organically!
+DO-178C requires that QA activities are performed by personnel independent from the developer. For educational use, this is achieved through peer review of pull requests.
 <<<
-
 [/SECTION]
 
 [SECTION]
-TITLE: Pull Request Technical Review Board
+TITLE: Review Process
 
 [TEXT]
 STATEMENT: >>>
-Instead of legacy paper audits, OSAVI explicitly leverages GitHub Pull Requests structurally encapsulating formal QA gates!
+All changes are submitted via pull requests. Before merging:
 
-When a developer issues a Pull Request efficiently:
-1. The SQA reviewer audits structural changes evaluating limits against the Core `SDS.sdoc` (Design Standard) bounds.
-2. Checks ensure `unsafe` Rust encapsulations inherently evaluate safety bounds specifically matching physical MMU limits natively. 
-3. Peer-review traces execute inside GitHub Comments strictly leaving immutable audit logs matching DO-178C configuration histories structurally explicitly natively.
-4. "Approval" metrics must be hit before structural merges transition efficiently!
+1. A reviewer audits code changes against the Software Design Standard (SDS.sdoc) and Coding Standard (SCS.sdoc).
+2. All `unsafe` blocks are reviewed to confirm they interact with hardware registers or FFI boundaries only.
+3. Review comments are preserved as immutable audit logs in the git history.
+4. Approval is required before merge.
 <<<
-
 [/SECTION]

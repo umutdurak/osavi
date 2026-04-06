@@ -3,6 +3,8 @@ use crate::timer;
 use crate::hm::{handle_fault, FaultType};
 use crate::ports;
 use crate::sched;
+use crate::process;
+use crate::semaphore;
 use core::arch::global_asm;
 
 global_asm!(include_str!("exception.s"));
@@ -13,14 +15,13 @@ extern "C" {
 
 pub fn init() {
     unsafe {
-        // Map the Vector Base Address Register (EL1) to our table
         core::arch::asm!("msr vbar_el1, {}", in(reg) &exception_vector_table as *const _ as u64);
-        
-        // Enable IRQs by clearing the 'I' bit in DAIF
         core::arch::asm!("msr daifclr, #2");
     }
 }
 
+/// Saved register state during an exception.
+/// Layout must match save_all/restore_all macros in exception.s.
 #[repr(C)]
 pub struct ExceptionContext {
     pub x0: u64, pub x1: u64, pub x2: u64, pub x3: u64,
@@ -31,95 +32,209 @@ pub struct ExceptionContext {
     pub x20: u64, pub x21: u64, pub x22: u64, pub x23: u64,
     pub x24: u64, pub x25: u64, pub x26: u64, pub x27: u64,
     pub x28: u64, pub x29: u64, pub lr: u64,  pub elr: u64,
-    pub spsr: u64, pub _pad: u64,
+    pub spsr: u64, pub sp_el0: u64,
 }
 
+/// SVC dispatch table. x0 holds the service number, other registers carry parameters.
+///
+/// Service Numbers:
+///  1  WRITE_SAMPLING_MESSAGE    x1=port_id, x2=msg_addr, x3=length
+///  2  READ_SAMPLING_MESSAGE     x1=port_id, x2=msg_addr → x1=length, x5=validity
+///  3  GET_PARTITION_STATUS      → x1=partition_id, x2=mode
+///  4  SET_PARTITION_MODE        x1=mode
+///  5  CREATE_PROCESS            x1=entry_point, x2=priority → x1=process_id
+///  6  START (process)           x1=process_id
+///  7  GET_MY_ID                 → x1=process_id
+///  8  GET_TIME                  → x1=system_ticks
+///  9  TIMED_WAIT                x1=duration_ticks
+/// 10  DEBUG_PRINT               x1=string_addr, x2=string_len
+/// 11  CREATE_SEMAPHORE          x1=initial_value, x2=max_value → x1=sem_id
+/// 12  WAIT_SEMAPHORE            x1=sem_id
+/// 13  SIGNAL_SEMAPHORE          x1=sem_id
+/// 14  REPORT_APPLICATION_MESSAGE x1=error_code
 #[no_mangle]
 pub extern "C" fn rust_sync_handler(ctx: *mut ExceptionContext) {
     let ctx_ref = unsafe { &mut *ctx };
-    let mut esr: u64;
-    let mut elr: u64;
-    unsafe {
-        core::arch::asm!("mrs {}, esr_el1", out(reg) esr);
-        core::arch::asm!("mrs {}, elr_el1", out(reg) elr);
-    }
-    
-    // Decrypt the Exception Class (EC) which lies at bits [31:26]
+    let esr: u64;
+    unsafe { core::arch::asm!("mrs {}, esr_el1", out(reg) esr); }
+
     let ec = esr >> 26;
 
-    // 0x15 defines an SVC (Supervisor Call) generated strictly in AArch64 execution state
+    // SVC from AArch64 (EC = 0x15)
     if ec == 0x15 {
-        // We've been hit with an APEX Hypercall from user-space!
-        // The x0 register securely ferries the partition's Syscall ID
-        let syscall_num = ctx_ref.x0;
-        
-        if syscall_num == 1 {
-            // APEX: WRITE_SAMPLING_MESSAGE
-            let port_id = ctx_ref.x1; 
-            let msg_addr = ctx_ref.x2; 
-            let data = unsafe { *(msg_addr as *const u64) };
-            
-            if ports::write_port(port_id, data).is_err() {
-                handle_fault(FaultType::IllegalRequest, sched::current_partition_id() as usize);
-            } else {
-                ctx_ref.x0 = 0; // RETURN_CODE_TYPE::NO_ERROR
-                MiniUart::send_str("[KERNEL SVC] Partition broadcasted a sample string.\n");
+        let svc_num = ctx_ref.x0;
+        let pid = sched::current_partition_id() as usize;
+
+        match svc_num {
+            // --- Sampling Ports ---
+            1 => {
+                // WRITE_SAMPLING_MESSAGE
+                let port_id = ctx_ref.x1;
+                let msg_addr = ctx_ref.x2;
+                let length = ctx_ref.x3;
+                let data = unsafe { core::ptr::read_volatile(msg_addr as *const u64) };
+                if ports::write_port(port_id, data, length).is_ok() {
+                    ctx_ref.x0 = 0; // NO_ERROR
+                } else {
+                    handle_fault(FaultType::IllegalRequest, pid);
+                }
             }
-        } else if syscall_num == 2 {
-            // APEX: READ_SAMPLING_MESSAGE
-            let port_id = ctx_ref.x1;
-            let msg_addr = ctx_ref.x2;
-            
-            if let Ok(data) = ports::read_port(port_id) {
-                unsafe {
-                    if msg_addr != 0 {
-                        *(msg_addr as *mut u64) = data;
+            2 => {
+                // READ_SAMPLING_MESSAGE
+                let port_id = ctx_ref.x1;
+                let msg_addr = ctx_ref.x2;
+                match ports::read_port(port_id) {
+                    Ok((data, length, valid)) => {
+                        if msg_addr != 0 {
+                            unsafe { core::ptr::write_volatile(msg_addr as *mut u64, data); }
+                        }
+                        ctx_ref.x0 = 0;        // NO_ERROR
+                        ctx_ref.x1 = length;
+                        ctx_ref.x5 = valid;
+                    }
+                    Err(()) => {
+                        handle_fault(FaultType::IllegalRequest, pid);
                     }
                 }
-                ctx_ref.x0 = 0; // RETURN_CODE_TYPE::NO_ERROR
-                ctx_ref.x1 = 8; // LENGTH
-                MiniUart::send_str("[KERNEL SVC] Partition sampled message successfully.\n");
-            } else {
-                handle_fault(FaultType::IllegalRequest, sched::current_partition_id() as usize);
             }
-        } else {
-            handle_fault(FaultType::IllegalRequest, sched::current_partition_id() as usize);
+
+            // --- Partition Management ---
+            3 => {
+                // GET_PARTITION_STATUS
+                ctx_ref.x0 = 0; // NO_ERROR
+                ctx_ref.x1 = pid as u64;
+                ctx_ref.x2 = 1; // Mode: NORMAL (simplified)
+            }
+            4 => {
+                // SET_PARTITION_MODE (x1=mode: 0=IDLE, 1=COLD_START, 2=WARM_START, 3=NORMAL)
+                let mode = ctx_ref.x1;
+                if mode == 0 {
+                    // IDLE → suspend this partition
+                    sched::suspend_partition(pid);
+                }
+                ctx_ref.x0 = 0;
+            }
+
+            // --- Process Management ---
+            5 => {
+                // CREATE_PROCESS: x1=entry_point, x2=priority
+                match process::create_process(pid, ctx_ref.x1, ctx_ref.x2) {
+                    Ok(proc_id) => {
+                        ctx_ref.x0 = 0;
+                        ctx_ref.x1 = proc_id;
+                    }
+                    Err(()) => { ctx_ref.x0 = 3; } // INVALID_PARAM
+                }
+            }
+            6 => {
+                // START: x1=process_id
+                if process::start_process(pid, ctx_ref.x1).is_ok() {
+                    ctx_ref.x0 = 0;
+                } else {
+                    ctx_ref.x0 = 3;
+                }
+            }
+            7 => {
+                // GET_MY_ID
+                ctx_ref.x0 = 0;
+                ctx_ref.x1 = process::get_my_id(pid);
+            }
+
+            // --- Time Management ---
+            8 => {
+                // GET_TIME → x1 = current system tick count
+                let tick: u64;
+                unsafe { core::arch::asm!("mrs {}, cntvct_el0", out(reg) tick); }
+                ctx_ref.x0 = 0;
+                ctx_ref.x1 = tick;
+            }
+            9 => {
+                // TIMED_WAIT: x1 = duration in ticks
+                let now: u64;
+                unsafe { core::arch::asm!("mrs {}, cntvct_el0", out(reg) now); }
+                process::timed_wait(pid, now + ctx_ref.x1);
+                ctx_ref.x0 = 0;
+            }
+
+            // --- Debug ---
+            10 => {
+                // DEBUG_PRINT: x1=string_addr, x2=string_len
+                let addr = ctx_ref.x1;
+                let len = ctx_ref.x2 as usize;
+                for i in 0..len {
+                    let ch = unsafe { *((addr + i as u64) as *const u8) };
+                    if ch == 0 { break; }
+                    if ch == b'\n' { MiniUart::send_char('\r'); }
+                    MiniUart::send_char(ch as char);
+                }
+                ctx_ref.x0 = 0;
+            }
+
+            // --- Semaphores ---
+            11 => {
+                // CREATE_SEMAPHORE: x1=initial_value, x2=max_value
+                match semaphore::create_semaphore(ctx_ref.x1 as i64, ctx_ref.x2 as i64) {
+                    Ok(sem_id) => {
+                        ctx_ref.x0 = 0;
+                        ctx_ref.x1 = sem_id;
+                    }
+                    Err(()) => { ctx_ref.x0 = 3; }
+                }
+            }
+            12 => {
+                // WAIT_SEMAPHORE: x1=sem_id
+                if semaphore::wait_semaphore(ctx_ref.x1).is_ok() {
+                    ctx_ref.x0 = 0;
+                } else {
+                    ctx_ref.x0 = 2; // NOT_AVAILABLE
+                }
+            }
+            13 => {
+                // SIGNAL_SEMAPHORE: x1=sem_id
+                if semaphore::signal_semaphore(ctx_ref.x1).is_ok() {
+                    ctx_ref.x0 = 0;
+                } else {
+                    ctx_ref.x0 = 3;
+                }
+            }
+
+            // --- Health Monitoring ---
+            14 => {
+                // REPORT_APPLICATION_MESSAGE: x1=error_code
+                MiniUart::send_str("[HM] Application error from partition ");
+                MiniUart::send_char((b'A' + pid as u8) as char);
+                MiniUart::send_str("\n");
+                ctx_ref.x0 = 0;
+            }
+
+            _ => {
+                handle_fault(FaultType::IllegalRequest, pid);
+            }
         }
 
-        // Advance ELR safely
         ctx_ref.elr += 4;
         return;
     }
 
-    // Checking for fatal memory Data or Instruction Aborts (Lower/Current EL)
-    if ec == 0x24 || ec == 0x20 || ec == 0x25 {
+    // Data Abort (0x24/0x25) or Instruction Abort (0x20/0x21)
+    if ec == 0x24 || ec == 0x20 || ec == 0x25 || ec == 0x21 {
         handle_fault(FaultType::MemoryViolation, sched::current_partition_id() as usize);
-        
-        // Trap the fault into an infinite holding pattern. 
-        // The hardware timer interrupt will seamlessly switch us *away* into the next partition.
         loop { unsafe { core::arch::asm!("wfe") }; }
     }
 
-    MiniUart::send_str("\n!! FATAL SYNC EXCEPTION INTERCEPTED !!\n");
-    // Halt logic natively
-    loop {
-        unsafe { core::arch::asm!("wfe") };
-    }
+    MiniUart::send_str("\n!! FATAL SYNC EXCEPTION !!\n");
+    loop { unsafe { core::arch::asm!("wfe") }; }
 }
 
+/// Timer IRQ handler: acknowledge and invoke scheduler.
 #[no_mangle]
 pub extern "C" fn rust_irq_handler(current_sp: u64) -> u64 {
-    // Ack the timer and re-arm it
     timer::handle_irq();
-
-    // Consult the scheduler for the next context frame
-    crate::sched::schedule(current_sp)
+    sched::schedule(current_sp)
 }
 
 #[no_mangle]
 pub extern "C" fn rust_default_handler() {
     MiniUart::send_str("\n!! UNHANDLED EXCEPTION !!\n");
-    loop {
-        unsafe { core::arch::asm!("wfe") };
-    }
+    loop { unsafe { core::arch::asm!("wfe") }; }
 }

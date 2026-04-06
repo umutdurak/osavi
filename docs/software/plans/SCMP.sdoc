@@ -3,38 +3,36 @@ TITLE: Software Configuration Management Plan (SCMP)
 
 [TEXT]
 STATEMENT: >>>
-The SCMP details the methods utilized for baselining, tracking problem reports, and guaranteeing formal software traceability across the OSAVI DO-178C repository structurally.
+This SCMP defines baselining, change control, and traceability procedures for the OSAVI repository.
 <<<
 
 [SECTION]
-TITLE: GitHub Version Trapping
+TITLE: Version Control
 
 [TEXT]
 STATEMENT: >>>
-All Source Code, Software Documentation (`strictdoc` hierarchies), and Hardware mappings reside exclusively in the centralized `git` repository structurally encapsulating traceability seamlessly.
+All source code, documentation (.sdoc/.rst/.md), and build scripts are stored in a single git repository.
 
-**Change Control Mechanics**:
-1. Main branch (`master`) acts as the locked structural Release Baseline natively.
-2. Modifying the Baseline requires creating a "Feature Branch."
-3. Commits pushed track DO-178C Problem Reports utilizing automated GitHub Issue IDs (e.g. `fix: Address #42 Data Abort Fault`). 
-4. Developers generate a GitHub "Pull Request" explicitly requesting baseline structural updates smoothly mapping traceability logs structurally!
+**Change control:**
+1. The `main` branch serves as the release baseline.
+2. All changes are made on feature branches.
+3. Commits reference issue IDs where applicable (e.g., `fix: resolve data abort in partition B (#42)`).
+4. Pull requests are required for all baseline changes.
 <<<
-
 [/SECTION]
 
 [SECTION]
-TITLE: GitHub Actions Automation Control
+TITLE: Build Automation
 
 [TEXT]
 STATEMENT: >>>
-To achieve formal environment recreation guarantees (Configuration Identification tracking), GitHub Actions bounds pipeline executions natively inside a fixed Docker runner context!
+The Makefile orchestrates the full build pipeline:
+1. C application compilation (Clang).
+2. XML configuration generation (Python).
+3. Rust kernel cross-compilation (Cargo).
+4. Binary extraction (llvm-objcopy).
+5. ARINC 665 packaging (Python).
 
-Before merging Pull Requests safely:
-1. A GitHub runner initiates structural cross-compilation sequences tracking limits cleanly.
-2. Standard test automation verifies code-format layouts.
-3. `strictdoc` documentation traces are statically compiled directly verifying bidirectional identifier tracking cleanly.
-
-Only if GitHub Actions generates a "Success" flag natively is a supervisor allowed to map the code directly into the structural release sequence.
+Builds are reproducible given the same toolchain versions. CI can verify compilation and run conformity tests automatically.
 <<<
-
 [/SECTION]
