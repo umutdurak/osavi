@@ -116,4 +116,11 @@ void REPORT_APPLICATION_MESSAGE(
     RETURN_CODE_TYPE *RETURN_CODE
 );
 
+/* Debug (non-ARINC 653, educational use) */
+static inline void DEBUG_PRINT(const char *msg) {
+    /* Trampoline to the Rust implementation via its C-ABI symbol */
+    extern void DEBUG_PRINT_C(const char *msg);
+    DEBUG_PRINT_C(msg);
+}
+
 #endif /* ARINC653_H */

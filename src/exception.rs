@@ -15,6 +15,16 @@ extern "C" {
 
 pub fn init() {
     unsafe {
+        // Enable FP/SIMD at EL0 and EL1.
+        // CPACR_EL1.FPEN [21:20] = 0b11 → no trap.
+        // Reset value is 0b00 (trap all), which causes EC=0x07 faults when
+        // the Rust optimizer emits NEON instructions inside kernel functions.
+        let mut cpacr: u64;
+        core::arch::asm!("mrs {}, cpacr_el1", out(reg) cpacr);
+        cpacr |= 3 << 20;
+        core::arch::asm!("msr cpacr_el1, {}", in(reg) cpacr);
+        core::arch::asm!("isb");
+
         core::arch::asm!("msr vbar_el1, {}", in(reg) &exception_vector_table as *const _ as u64);
         core::arch::asm!("msr daifclr, #2");
     }
@@ -212,7 +222,10 @@ pub extern "C" fn rust_sync_handler(ctx: *mut ExceptionContext) {
             }
         }
 
-        ctx_ref.elr += 4;
+        // NOTE: Do NOT advance ELR here. On AArch64, an SVC exception sets
+        // ELR_EL1 to the address of the instruction *following* the SVC, so
+        // ERET already resumes at the correct point. Adding 4 would skip the
+        // next instruction and corrupt the partition's control flow.
         return;
     }
 
@@ -222,7 +235,20 @@ pub extern "C" fn rust_sync_handler(ctx: *mut ExceptionContext) {
         loop { unsafe { core::arch::asm!("wfe") }; }
     }
 
+    let far: u64;
+    unsafe { core::arch::asm!("mrs {}, far_el1", out(reg) far); }
     MiniUart::send_str("\n!! FATAL SYNC EXCEPTION !!\n");
+    MiniUart::send_str("   ESR_EL1 EC=0x");
+    let ec_nibble = ((ec >> 2) & 0xF) as u8;
+    let ec_nibble2 = (ec & 0xF) as u8;
+    MiniUart::send_char(if ec_nibble < 10 { (b'0'+ec_nibble) as char } else { (b'a'+ec_nibble-10) as char });
+    MiniUart::send_char(if ec_nibble2 < 10 { (b'0'+ec_nibble2) as char } else { (b'a'+ec_nibble2-10) as char });
+    MiniUart::send_str("  FAR=0x");
+    for i in (0..16).rev() {
+        let nib = ((far >> (i*4)) & 0xF) as u8;
+        MiniUart::send_char(if nib < 10 { (b'0'+nib) as char } else { (b'a'+nib-10) as char });
+    }
+    MiniUart::send_str("\n");
     loop { unsafe { core::arch::asm!("wfe") }; }
 }
 

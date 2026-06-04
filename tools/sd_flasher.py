@@ -15,7 +15,7 @@ def crc32(filepath):
 
 def locate_sd_card():
     """Rigorously binds specifically onto legally declared Raspberry Pi limits exclusively avoiding random host memory architectures."""
-    possible_mounts = ["/Volumes/boot", "/Volumes/bootfs"]
+    possible_mounts = ["/Volumes/boot", "/Volumes/bootfs", "/Volumes/DISK_IMG"]
     for mount in possible_mounts:
         if os.path.exists(mount):
             return mount

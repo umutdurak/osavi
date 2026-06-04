@@ -302,6 +302,33 @@ pub fn DEBUG_PRINT(msg: &str) {
     }
 }
 
+/// C-callable entry point for DEBUG_PRINT (null-terminated string).
+#[no_mangle]
+pub extern "C" fn DEBUG_PRINT_C(msg: *const u8) {
+    if msg.is_null() { return; }
+    let mut len = 0usize;
+    unsafe { while *msg.add(len) != 0 { len += 1; } }
+    let s = unsafe { core::str::from_utf8_unchecked(core::slice::from_raw_parts(msg, len)) };
+    DEBUG_PRINT(s);
+}
+
+/// Print a u64 value as decimal digits via DEBUG_PRINT SVC.
+pub fn debug_print_u64(mut n: u64) {
+    if n == 0 {
+        DEBUG_PRINT("0");
+        return;
+    }
+    let mut buf = [0u8; 20];
+    let mut pos = 20usize;
+    while n > 0 {
+        pos -= 1;
+        buf[pos] = b'0' + (n % 10) as u8;
+        n /= 10;
+    }
+    let s = unsafe { core::str::from_utf8_unchecked(&buf[pos..]) };
+    DEBUG_PRINT(s);
+}
+
 // ---- Helpers ----
 
 fn return_code_from(code: u64) -> RETURN_CODE_TYPE {

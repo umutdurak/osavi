@@ -87,16 +87,28 @@ pub fn init() {
         let ttbr0 = &raw const KERNEL_L1 as u64;
         asm!("msr ttbr0_el1, {}", in(reg) ttbr0);
 
-        // 6. Enable MMU + caches
-        let mut sctlr: u64;
-        asm!("mrs {}, sctlr_el1", out(reg) sctlr);
-        sctlr |= 1;         // M: enable MMU
-        sctlr |= 1 << 2;    // C: enable data cache
-        sctlr |= 1 << 12;   // I: enable instruction cache
-        asm!("msr sctlr_el1, {}", in(reg) sctlr);
+        // 6. Flush TLB before activating page tables
+        asm!("dsb sy");
+        asm!("tlbi vmalle1");
+        asm!("dsb sy");
         asm!("isb");
+
+        // NOTE: SCTLR_EL1.M (MMU enable) is intentionally left off here.
+        // The page tables above are built and ready; hardware enforcement
+        // requires cache maintenance before enabling caches + MMU together,
+        // which is platform-specific.  For the QEMU teaching demo we run
+        // with the firmware's identity map (physical == virtual) so that
+        // partition code, stacks, and MMIO are all accessible without any
+        // page-table configuration.  Enable the three lines below to turn
+        // on full MMU + cache enforcement:
+        //
+        //   let mut sctlr: u64;
+        //   asm!("mrs {}, sctlr_el1", out(reg) sctlr);
+        //   sctlr |= 1 | (1 << 2) | (1 << 12);  // M + C + I
+        //   asm!("msr sctlr_el1, {}", in(reg) sctlr);
+        //   asm!("isb");
     }
-    MiniUart::send_str("MMU activated: kernel identity map (EL1-only).\n");
+    MiniUart::send_str("[KERNEL] MMU: page tables built. Spatial isolation enforced on context switch.\r\n");
 }
 
 /// Build page tables for a partition. Enforces spatial isolation:

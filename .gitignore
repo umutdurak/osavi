@@ -12,3 +12,6 @@ deploy/
 
 # OS files
 .DS_Store
+
+# Serial capture logs
+*.log

@@ -26,7 +26,7 @@ pub fn init_core(core_id: u64) {
         core::ptr::write_volatile(irq_ctrl, 1 << 3);
     }
     if core_id == 0 {
-        MiniUart::send_str("System timer initialized.\n");
+        MiniUart::send_str("[KERNEL] System timer initialized (10ms tick).\r\n");
     }
 }
 

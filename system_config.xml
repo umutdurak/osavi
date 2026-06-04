@@ -4,7 +4,7 @@
         <!-- Altitude sensor (C): reads sensor, writes to Sampling Port 1 -->
         <Partition Id="0" Name="AltSensor" EntryPoint="c_partitions::altitude_sensor_trampoline" WindowDurationMs="10" Core="0" />
         <!-- Flight display (Rust): reads Sampling Port 1, shows altitude -->
-        <Partition Id="1" Name="FlightDisplay" EntryPoint="flight_display_main" WindowDurationMs="10" Core="1" />
+        <Partition Id="1" Name="FlightDisplay" EntryPoint="flight_display_main" WindowDurationMs="10" Core="0" />
     </PartitionSchedule>
     <ConnectionTable>
         <SamplingPort Id="1" Name="AltitudeTelemetry" MaxMessageSize="64" Direction="SOURCE" />

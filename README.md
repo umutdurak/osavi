@@ -1,6 +1,48 @@
-# OSAVI — Open Source ARINC 653 Virtualized Infrastructure
+# OSAVI — Open Source ARINC 653 Virtual Integrator
 
-OSAVI is an educational bare-metal ARINC 653 operating system kernel targeting the Raspberry Pi Zero 2 W (ARM Cortex-A53). It teaches Computer Science graduates how safety-critical avionics core software is developed, from boot code to certification artifacts.
+OSAVI is an educational bare-metal ARINC 653 operating system kernel for the
+ARM Cortex-A53 (Raspberry Pi Zero 2 W / QEMU `raspi3b`). In roughly 1,800 lines
+it shows Computer Science graduates how safety-critical avionics **core software**
+is built — from the first boot instruction to spatial/temporal partitioning,
+APEX system calls, health monitoring, and DO-178C artifacts.
+
+It is small enough to read in an afternoon and runs out of the box in QEMU:
+no hardware required.
+
+## Quick Start
+
+```bash
+make qemu        # build + boot in QEMU; Ctrl-C to quit
+```
+
+You should see the kernel boot, load two partitions from `system_config.xml`,
+and then watch a C partition (altitude sensor) stream data through an ARINC 653
+**sampling port** to a Rust partition (flight display):
+
+```
+============================================================
+  OSAVI — Open Source ARINC 653 Virtual Integrator
+  Educational Bare-Metal RTOS  |  BCM2710 Cortex-A53
+============================================================
+
+[KERNEL] Initializing exception vectors (VBAR_EL1)...
+[KERNEL] Initializing MMU: kernel identity map, EL0 isolation...
+[KERNEL] Initializing system timer: 10ms major frame...
+[KERNEL] Loading partition schedule from system_config.xml:
+  Partition 0  AltitudeSensor   Core 0   Window 10ms   [C]
+  Partition 1  FlightDisplay    Core 0   Window 10ms   [Rust]
+[KERNEL] All partitions registered. Starting scheduler.
+------------------------------------------------------------
+[P0:AltSensor]   broadcast ALT=35000 ft -> port 1
+[P1:FlightDisplay] received ALT=35000 ft from port 1
+[P0:AltSensor]   broadcast ALT=35100 ft -> port 1
+[P1:FlightDisplay] received ALT=35100 ft from port 1
+...
+```
+
+The two partitions never call each other and never touch each other's memory —
+they communicate only through the kernel-mediated sampling port, and the
+scheduler gives each a fixed 10 ms time window. That is ARINC 653 in miniature.
 
 ## Architecture
 
@@ -40,23 +82,29 @@ OSAVI is an educational bare-metal ARINC 653 operating system kernel targeting t
 
 ## Build and Run
 
-**Prerequisites:** Rust (stable), Clang, Python 3, QEMU (for emulation)
+**Prerequisites:** Rust (stable, with the `aarch64-unknown-none` target),
+Clang, Python 3, and `qemu-system-aarch64`.
 
 ```bash
-# Build the kernel image
-make
+rustup target add aarch64-unknown-none   # one-time setup
 
-# Run in QEMU
-make qemu
+make            # build kernel8.img
+make qemu       # build + run in QEMU  (Ctrl-C to quit)
+make clean      # remove build artifacts
+```
 
-# Run conformity tests (DO-178C RBT)
+**Conformity tests** (DO-178C Requirements-Based Testing) run the kernel with a
+test harness instead of the demo partitions:
+
+```bash
 cargo build --release --features conformity_tests
 ```
 
-**Deploy to Raspberry Pi Zero 2 W:**
-```bash
-make flash    # Packages as ARINC 665 LSP, writes to SD card
-```
+> **Note — real hardware.** OSAVI targets the Pi Zero 2 W and `make flash`
+> packages the image as an ARINC 665 load and writes it to an SD card. The QEMU
+> path is the supported, reproducible way to run and grade the labs; bare-metal
+> serial bring-up on a physical Pi is hardware-dependent and considered
+> experimental.
 
 ## Project Structure
 
@@ -72,7 +120,7 @@ src/
   semaphore.rs    Counting semaphores
   hm.rs           Health monitor (fault detection, partition suspension)
   apex.rs         APEX Part 4 Rust API (SVC wrappers)
-  uart.rs         Mini-UART driver (kernel diagnostics)
+  uart.rs         PL011 UART driver (kernel console / QEMU serial)
   lock.rs         Spinlock (WFE/SEV multi-core sync)
   config_gen.rs   Auto-generated from system_config.xml
   test_harness/   DO-178C Requirements-Based Testing
@@ -98,6 +146,12 @@ docs/software/
 ## Tutorial
 
 See [docs/user/part4_tutorial.md](docs/user/part4_tutorial.md) for a step-by-step guide to building ARINC 653 partitions in C and Rust.
+
+## Lab Assignment
+
+See [docs/labs/assignment.md](docs/labs/assignment.md) for a graded, QEMU-based
+lab: timestamped telemetry (APEX time service), adding a partition through the
+XML pipeline, and demonstrating Health Monitor fault containment.
 
 ## Companion Project: Avio23
 

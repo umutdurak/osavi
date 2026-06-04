@@ -21,7 +21,11 @@ $(KERNEL): $(C_OBJS)
 	$(CLANG) $(CFLAGS) -c $< -o $@
 
 qemu: $(KERNEL_IMG)
-	qemu-system-aarch64 -M raspi3b -serial stdio -kernel $(KERNEL_IMG) -display none
+	qemu-system-aarch64 -M raspi3b -serial stdio -kernel $(KERNEL_IMG) -display none -no-reboot
+
+qemu-test: $(KERNEL_IMG)
+	qemu-system-aarch64 -M raspi3b -serial stdio -kernel $(KERNEL_IMG) -display none -no-reboot \
+	    2>/dev/null & QPID=$$!; sleep 5; kill $$QPID 2>/dev/null
 
 clean:
 	cargo clean
