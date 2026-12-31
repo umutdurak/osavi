@@ -2,6 +2,8 @@
 #![no_main]
 
 mod uart;
+mod auxuart;
+mod link;
 mod exception;
 mod timer;
 mod hm;
@@ -16,7 +18,9 @@ mod test_harness;
 
 mod config_gen;
 pub mod apex;
+pub mod hil;
 pub mod lock;
+pub mod sampling;
 
 use core::arch::global_asm;
 use core::sync::atomic::{AtomicBool, Ordering};
@@ -53,13 +57,20 @@ pub extern "C" fn rust_main(core_id: u64) -> ! {
         uart::MiniUart::send_str("[KERNEL] Initializing MMU: kernel identity map, EL0 isolation...\r\n");
         mmu::init();
 
-        uart::MiniUart::send_str("[KERNEL] Initializing system timer: 10ms major frame...\r\n");
+        uart::MiniUart::send_str("[KERNEL] Initializing the system timer (ARM generic timer)...\r\n");
         timer::init_core(0);
 
         uart::MiniUart::send_str("\r\n");
+        uart::MiniUart::send_str("[KERNEL] Initializing the link: mini UART, 115200 baud...\r\n");
+        link::init();
+
+        uart::MiniUart::send_str("\r\n");
         uart::MiniUart::send_str("[KERNEL] Loading partition schedule from system_config.xml:\r\n");
-        uart::MiniUart::send_str("  Partition 0  AltitudeSensor   Core 0   Window 10ms   [C]\r\n");
-        uart::MiniUart::send_str("  Partition 1  FlightDisplay    Core 0   Window 10ms   [Rust]\r\n");
+        uart::MiniUart::send_str("  Partition 0  AltitudeSensor   Core 0   Window  1ms   [C]\r\n");
+        uart::MiniUart::send_str("  Partition 1  FlightDisplay    Core 0   Window  1ms   [Rust]\r\n");
+        uart::MiniUart::send_str("  Partition 2  Control          Core 0   Window  6ms   [Rust]\r\n");
+        uart::MiniUart::send_str("  Partition 3  Link             Core 0   Window 12ms   [Rust]\r\n");
+        uart::MiniUart::send_str("  Major frame 20ms: one period of the hardware-in-the-loop loop.\r\n");
         uart::MiniUart::send_str("\r\n");
 
         #[cfg(feature = "conformity_tests")]

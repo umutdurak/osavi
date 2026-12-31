@@ -38,10 +38,10 @@ UID: TEST-OSAVI-003
 REFS:
 - TYPE: Parent
   VALUE: OSAVI-HLR-010
-TITLE: MMU Activation Verification
+TITLE: MMU Configuration Verification
 STATEMENT: >>>
-**Procedure**: Read SCTLR_EL1 after MMU init.
-**Expected**: Bit 0 (M) is set (MMU enabled).
+**Procedure**: Read TTBR0_EL1 after MMU init, and read the boot log.
+**Expected**: TTBR0_EL1 holds the root of the page tables of the module, so the tables were built and loaded before the first partition; the boot log says whether translation is on top of them. The teaching configuration leaves SCTLR_EL1.M clear on purpose, and a case that required it set would fail the exercise that turns it on.
 **Traces**: rbt.rs assert_test for OSAVI-HLR-010.
 <<<
 
@@ -119,8 +119,49 @@ REFS:
 TITLE: Health Monitor Fault Injection
 STATEMENT: >>>
 **Procedure**: Issue SVC #0 with x0=99 (invalid syscall number) from a test partition.
-**Expected**: Health monitor detects IllegalRequest fault, suspends the partition, and the scheduler continues with remaining partitions.
+**Expected**: Health monitor detects IllegalRequest fault and suspends the partition; the processor goes to the next partition that may run, and the suspended one is never resumed.
 **Traces**: part3a.rs part3a_test_hm for OSAVI-HM-100, OSAVI-HM-101.
+<<<
+[/SECTION]
+
+[SECTION]
+TITLE: Device Services (console and link)
+
+[TEST]
+UID: TEST-OSAVI-030
+REFS:
+- TYPE: Parent
+  VALUE: OSAVI-DEV-250
+TITLE: Console from a Partition
+STATEMENT: >>>
+**Procedure**: Run the kernel and read the console while the partitions of the flight loop print one line per second.
+**Expected**: Every line of a partition appears whole on the console of the kernel, at EL1, although no partition maps the UART.
+**Traces**: `tools/hil_qemu.py` console section, `[Link] cycles=...` lines of a run.
+<<<
+
+[TEST]
+UID: TEST-OSAVI-031
+REFS:
+- TYPE: Parent
+  VALUE: OSAVI-DEV-251
+- TYPE: Parent
+  VALUE: OSAVI-DEV-252
+TITLE: Link Carries Whole Frames Both Ways
+STATEMENT: >>>
+**Procedure**: Run `python3 tools/hil_qemu.py --seconds 60`: QEMU runs the module, its mini UART on a pseudo-terminal, and the plant of avio-hil answers at 200 Hz.
+**Expected**: The link partition reports `frames` equal to the cycles of the run (one state per major frame), `crc=0` and `resync=0`; the plant decodes the command frames with `rx_errors 0`, and the loop holds the target altitude within the band of the bench.
+<<<
+
+[TEST]
+UID: TEST-OSAVI-032
+REFS:
+- TYPE: Parent
+  VALUE: OSAVI-DEV-253
+TITLE: A Partition Cannot Reach the Wire
+STATEMENT: >>>
+**Procedure**: Build a partition that loads from and stores to the mini UART base address, and run it in place of the link partition.
+**Expected**: The access faults at EL0 (translation fault) and the health monitor contains it; the other partitions keep running, and no byte reaches the wire.
+**Traces**: The same containment path as TEST-OSAVI-012.
 <<<
 [/SECTION]
 

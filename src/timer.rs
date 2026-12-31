@@ -26,8 +26,37 @@ pub fn init_core(core_id: u64) {
         core::ptr::write_volatile(irq_ctrl, 1 << 3);
     }
     if core_id == 0 {
-        MiniUart::send_str("[KERNEL] System timer initialized (10ms tick).\r\n");
+        MiniUart::send_str("[KERNEL] System timer: CNTFRQ_EL0 = ");
+        MiniUart::send_u64(timer_freq());
+        MiniUart::send_str(" Hz.\r\n");
     }
+}
+
+/// The generic timer counter, in ticks (EL0-readable on the same core).
+pub fn now_ticks() -> u64 {
+    let now: u64;
+    unsafe { asm!("mrs {}, cntvct_el0", out(reg) now); }
+    now
+}
+
+/// Ticks to nanoseconds, without overflowing the 64-bit product.
+pub fn ticks_to_ns(ticks: u64) -> u64 {
+    let freq = timer_freq();
+    if freq == 0 { return ticks; }
+    (ticks / freq) * 1_000_000_000 + ((ticks % freq) * 1_000_000_000) / freq
+}
+
+/// Nanoseconds to ticks, rounded up so that a wait never ends early.
+pub fn ns_to_ticks(ns: u64) -> u64 {
+    let freq = timer_freq();
+    if freq == 0 { return ns; }
+    let ticks = (ns / 1_000_000_000) * freq + ((ns % 1_000_000_000) * freq) / 1_000_000_000;
+    if ticks == 0 { 1 } else { ticks }
+}
+
+/// The system time, in nanoseconds (ARINC 653 SYSTEM_TIME_TYPE).
+pub fn now_ns() -> u64 {
+    ticks_to_ns(now_ticks())
 }
 
 /// Set the timer to fire after the given number of raw ticks.

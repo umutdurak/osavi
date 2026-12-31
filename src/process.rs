@@ -4,6 +4,11 @@
 /// Each partition can create multiple processes (threads of execution).
 /// Processes are scheduled by priority within their partition's time window.
 /// Only one process runs at a time within a partition.
+///
+/// Every partition has a **main process**: the entry point of the partition,
+/// registered by the scheduler when the partition is added. A partition that
+/// creates no other process runs its main process for the whole window, and a
+/// waiting process is skipped by the scheduler until its deadline (TIMED_WAIT).
 
 pub type PROCESS_ID_TYPE = u64;
 
@@ -38,8 +43,42 @@ static mut PROCESS_TABLES: [[Process; MAX_PROCESSES_PER_PARTITION]; MAX_PARTITIO
 static mut PROCESS_COUNTS: [usize; MAX_PARTITIONS] = [0; MAX_PARTITIONS];
 static mut CURRENT_PROCESS: [usize; MAX_PARTITIONS] = [0; MAX_PARTITIONS];
 
+/// Read the generic timer counter, in ticks (EL1).
+fn now_ticks() -> u64 {
+    let now: u64;
+    unsafe { core::arch::asm!("mrs {}, cntvct_el0", out(reg) now); }
+    now
+}
+
+/// The id of the main process of a partition: the first process of its table.
+pub fn main_id(partition_id: usize) -> PROCESS_ID_TYPE {
+    (partition_id * MAX_PROCESSES_PER_PARTITION) as u64
+}
+
+/// Register the main process of a partition. The scheduler calls this when it
+/// adds a partition, so that the entry point is a process with a state, and
+/// `TIMED_WAIT` has a process to block.
+pub fn register_main(partition_id: usize, entry_point: u64) -> PROCESS_ID_TYPE {
+    unsafe {
+        if partition_id >= MAX_PARTITIONS || PROCESS_COUNTS[partition_id] != 0 {
+            return main_id(partition_id);
+        }
+        let pid = main_id(partition_id);
+        PROCESS_TABLES[partition_id][0] = Process {
+            id: pid,
+            priority: 0,
+            state: ProcessState::Ready,
+            entry_point,
+            wait_until: 0,
+        };
+        PROCESS_COUNTS[partition_id] = 1;
+        CURRENT_PROCESS[partition_id] = 0;
+        pid
+    }
+}
+
 /// Create a process within a partition. Returns the process ID.
-/// The process starts in DORMANT state — call start() to activate it.
+/// The process starts in DORMANT state — call `start_process` to activate it.
 pub fn create_process(partition_id: usize, entry_point: u64, priority: u64) -> Result<PROCESS_ID_TYPE, ()> {
     unsafe {
         if partition_id >= MAX_PARTITIONS { return Err(()); }
@@ -100,11 +139,49 @@ pub fn timed_wait(partition_id: usize, until_tick: u64) {
     }
 }
 
+/// Whether the main process of a partition may run in this window.
+///
+/// A process that is waiting stays out of the schedule until its deadline. The
+/// check clears the wait when the deadline passed, so a partition resumes in
+/// the first window after its `TIMED_WAIT` expired.
+pub fn ready(partition_id: usize) -> bool {
+    unsafe {
+        if partition_id >= MAX_PARTITIONS { return false; }
+        let idx = CURRENT_PROCESS[partition_id];
+        if idx >= PROCESS_COUNTS[partition_id] {
+            // No process registered: the partition is not ours to hold back.
+            return true;
+        }
+        let process = &mut PROCESS_TABLES[partition_id][idx];
+        if process.state != ProcessState::Waiting || process.wait_until == 0 {
+            return true;
+        }
+        if now_ticks() >= process.wait_until {
+            process.state = ProcessState::Ready;
+            process.wait_until = 0;
+            return true;
+        }
+        false
+    }
+}
+
+/// The state of the main process of a partition, for the scheduler's log.
+pub fn state(partition_id: usize) -> ProcessState {
+    unsafe {
+        if partition_id >= MAX_PARTITIONS { return ProcessState::Dormant; }
+        let idx = CURRENT_PROCESS[partition_id];
+        if idx < PROCESS_COUNTS[partition_id] {
+            PROCESS_TABLES[partition_id][idx].state
+        } else {
+            ProcessState::Dormant
+        }
+    }
+}
+
 /// Check waiting processes and wake any whose wait has expired.
 /// Called by the scheduler on each timer tick.
 pub fn wake_expired(partition_id: usize) {
-    let now: u64;
-    unsafe { core::arch::asm!("mrs {}, cntvct_el0", out(reg) now); }
+    let now = now_ticks();
 
     unsafe {
         if partition_id >= MAX_PARTITIONS { return; }
@@ -117,5 +194,12 @@ pub fn wake_expired(partition_id: usize) {
                 PROCESS_TABLES[partition_id][i].wait_until = 0;
             }
         }
+    }
+}
+
+/// Wake the expired processes of every partition.
+pub fn wake_expired_all() {
+    for partition in 0..MAX_PARTITIONS {
+        wake_expired(partition);
     }
 }

@@ -1,12 +1,35 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <ARINC_653_Module MajorFrameMs="20">
     <PartitionSchedule>
-        <!-- Altitude sensor (C): reads sensor, writes to Sampling Port 1 -->
-        <Partition Id="0" Name="AltSensor" EntryPoint="c_partitions::altitude_sensor_trampoline" WindowDurationMs="10" Core="0" />
-        <!-- Flight display (Rust): reads Sampling Port 1, shows altitude -->
-        <Partition Id="1" Name="FlightDisplay" EntryPoint="flight_display_main" WindowDurationMs="10" Core="0" />
+        <!-- Altitude sensor (C): reads the sensor, writes Sampling Port 1 -->
+        <Partition Id="0" Name="AltSensor" EntryPoint="c_partitions::altitude_sensor_trampoline" WindowDurationMs="1" Core="0" />
+        <!-- Flight display (Rust): reads Sampling Port 1, shows the altitude -->
+        <Partition Id="1" Name="FlightDisplay" EntryPoint="flight_display_main" WindowDurationMs="1" Core="0" />
+        <!-- Control (Rust): the altitude-hold law of the loop, one step per major frame -->
+        <Partition Id="2" Name="Control" EntryPoint="hil::control_partition" WindowDurationMs="6" Core="0" />
+        <!-- Link (Rust): the frames of avio-hil over the mini UART, one exchange per major frame -->
+        <Partition Id="3" Name="Link" EntryPoint="hil::link_partition" WindowDurationMs="12" Core="0" />
     </PartitionSchedule>
+    <!--
+        The four windows add up to the major frame of 20 ms, and the major frame
+        is the period of the hardware-in-the-loop loop. The link has the largest
+        window because it holds the wire: it writes a 30-byte command, waits up
+        to one step of the plant (5 ms) and reads a 34-byte state.
+
+        The sensor and the display are the pair of the first lab: they cost a
+        millisecond each and they keep the exercises of the course running in the
+        same kernel. The loop of the demonstration is the other pair.
+
+        A sampling port carries one word (8 bytes) today: the kernel copies a
+        u64 whatever the MaxMessageSize says. The demonstration therefore gives
+        each signal its own port, which is also the clearer lesson.
+    -->
     <ConnectionTable>
-        <SamplingPort Id="1" Name="AltitudeTelemetry" MaxMessageSize="64" Direction="SOURCE" />
+        <SamplingPort Id="1"  Name="Altitude"        MaxMessageSize="8" Direction="SOURCE" />
+        <SamplingPort Id="6"  Name="LoopAltitude"    MaxMessageSize="8" Direction="SOURCE" />
+        <SamplingPort Id="7"  Name="LoopVerticalSpeed" MaxMessageSize="8" Direction="SOURCE" />
+        <SamplingPort Id="8"  Name="LoopStateTime"   MaxMessageSize="8" Direction="SOURCE" />
+        <SamplingPort Id="9"  Name="LoopElevator"    MaxMessageSize="8" Direction="DESTINATION" />
+        <SamplingPort Id="10" Name="LoopMode"        MaxMessageSize="8" Direction="DESTINATION" />
     </ConnectionTable>
 </ARINC_653_Module>

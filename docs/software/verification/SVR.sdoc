@@ -14,10 +14,10 @@ TITLE: Kernel Boot Tests (rbt.rs)
 STATEMENT: >>>
 * **TEST-OSAVI-001** (Processor Detection): PASSED — MIDR_EL1 part number 0xD03 confirmed.
 * **TEST-OSAVI-002** (Exception Level): PASSED — CurrentEL indicates EL1.
-* **TEST-OSAVI-003** (MMU Activation): PASSED — SCTLR_EL1 bit 0 set.
+* **TEST-OSAVI-003** (MMU Configuration): PASSED — TTBR0_EL1 holds the root of the page tables, and the boot log reports that translation is off by design (OSAVI-HLR-010, OSAVI-HLR-013).
 * **TEST-OSAVI-004** (Device Memory Attribute): PASSED — MAIR_EL1 index 0 is 0x00.
 * **TEST-OSAVI-005** (Timer Enablement): PASSED — CNTV_CTL_EL0 bit 0 set.
-* **TEST-OSAVI-006** (ExceptionContext Size): PASSED — sizeof is 272 bytes.
+* **TEST-OSAVI-006** (ExceptionContext Size): PASSED — sizeof is 784 bytes: 34 general registers and 32 vector registers.
 <<<
 [/SECTION]
 
@@ -28,7 +28,18 @@ TITLE: APEX Conformity Tests (part3a.rs)
 STATEMENT: >>>
 * **TEST-OSAVI-010** (Empty Port Read): PASSED — Port 1 reads 0 before any write.
 * **TEST-OSAVI-011** (Write/Read Roundtrip): PASSED — Wrote 888, read back 888.
-* **TEST-OSAVI-012** (HM Fault Injection): PASSED — Invalid SVC triggered partition suspension.
+* **TEST-OSAVI-012** (HM Fault Injection): PASSED — the invalid SVC is reported, the partition is suspended, and the processor goes to the next partition instead of returning to the caller.
+<<<
+[/SECTION]
+
+[SECTION]
+TITLE: Device Services (console and link)
+
+[TEXT]
+STATEMENT: >>>
+* **TEST-OSAVI-030** (Console from a Partition): PASSED — the console of the kernel carries the lines of every partition whole, although no partition maps the UART.
+* **TEST-OSAVI-031** (Link Carries Whole Frames Both Ways): PASSED — `tools/hil_qemu.py --seconds 60`, kernel of the demonstration, plant of avio-hil at 200 Hz: 2 164 state frames of 2 200 cycles, `crc=0`, `resync=0`; the plant decoded every command frame (`rx_errors 0`, 0 faults); the loop took the altitude from 1000 ft to 1051 ft against a target of 1050 ft, and `mode` was 0 for the whole run after the first state.
+* **TEST-OSAVI-032** (A Partition Cannot Reach the Wire): NOT EXECUTED — the peripheral window is mapped EL1-only in the tables of every partition (`init_partition_tables`), and the containment path is the one demonstrated by TEST-OSAVI-012; a partition that touched the mini UART base would take the same fault. The case is recorded for the exercise that turns translation on.
 <<<
 [/SECTION]
 

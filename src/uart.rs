@@ -84,6 +84,25 @@ impl Uart0 {
         }
     }
 
+    /// Writes an unsigned number as decimal digits.
+    pub fn send_u64(mut n: u64) {
+        if n == 0 {
+            MiniUart::send_char('0');
+            return;
+        }
+        let mut digits = [0u8; 20];
+        let mut count = 0;
+        while n > 0 {
+            digits[count] = b'0' + (n % 10) as u8;
+            n /= 10;
+            count += 1;
+        }
+        while count > 0 {
+            count -= 1;
+            MiniUart::send_char(digits[count] as char);
+        }
+    }
+
     pub fn send_str(s: &str) {
         UART_LOCK.lock();
         for c in s.chars() {

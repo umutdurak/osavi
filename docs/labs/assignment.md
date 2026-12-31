@@ -27,14 +27,21 @@ rustup target add aarch64-unknown-none   # one-time
 make qemu                                # build + run (Ctrl-C to quit)
 ```
 
-The unmodified kernel runs two partitions: a C **altitude sensor** that
-broadcasts on Sampling Port 1, and a Rust **flight display** that reads it.
+The unmodified kernel runs four partitions in a 20 ms major frame. The first pair
+is the one you will modify here: a C **altitude sensor** that broadcasts on
+Sampling Port 1, and a Rust **flight display** that reads it.
 
 ```
-[P0:AltSensor]   broadcast ALT=35000 ft -> port 1
+[P0:AltSensor]     broadcast ALT=35000 ft -> port 1
 [P1:FlightDisplay] received ALT=35000 ft from port 1
 ...
 ```
+
+The second pair, **Control** and **Link**, is the flight loop: a control law and
+a link that answers a plant on a workstation over the mini UART. It is the
+worked example of `docs/user/part4_tutorial.md`, Step 7, and the picture of what
+the schedule buys you. Read it, run it (`make hil`), but leave it alone unless an
+exercise asks for it.
 
 **Key files you will touch**
 
@@ -219,6 +226,25 @@ unsafe { core::arch::asm!("svc #0", in("x0") 200u64); }
 | Part B: illegal request triggers HM fault | 10 |
 | Part B: faulting partition suspended, others keep running | 10 |
 | Written explanation of containment | 5 |
+
+---
+
+## Bonus — Shrink the Window *(optional, +5%)*
+
+`system_config.xml` gives the Link partition 12 ms and the control partition 6,
+and the link listens for its answer for 9 ms (`POLL_WINDOW_NS` in
+`src/hil/mod.rs`). Change the Link window to 8 ms, rebuild, and run `make hil`
+for thirty seconds.
+
+Answer in your report:
+
+1. What do the counters of the module say now (`frames=`, `resync=`) and what
+   does `mode=` report? Which partition is losing what?
+2. Why is the answer not simply "the plant is too slow"? (It steps every 5 ms.)
+3. Which numbers of the geometry have to agree for the loop to work, and which
+   of them can the kernel enforce for you?
+
+Restore the file, rebuild, and show that the loop is whole again.
 
 ---
 

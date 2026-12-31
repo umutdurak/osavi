@@ -33,10 +33,38 @@ exception_vector_table:
     b default_handler ; .align 7
     b default_handler ; .align 7
 
-// Save all registers including SP_EL0 for partition context preservation.
-// Layout: x0-x29 (30 regs), LR, ELR_EL1, SPSR_EL1, SP_EL0 = 34 * 8 = 272 bytes
+// Save the whole context of the interrupted code: the general registers, the
+// place to return to, and the vector registers.
+//
+// The vector registers matter even in a kernel that never computes in floating
+// point: the partition on the other side of the exception does, and a law that
+// keeps an integral in an s register keeps it nowhere else. An exception frame
+// that saved only x0-x29 corrupts every calculation in floating point across
+// every APEX call, and it does so silently: the call works, the arithmetic is
+// wrong by a factor that no counter reports.
+//
+// Layout: x0-x29 (30), LR, ELR_EL1, SPSR_EL1, SP_EL0 = 34 * 8 = 272 bytes, then
+// q0-q31 at 272 + 16 * n = another 512 bytes, 784 in all. FPCR and FPSR are not
+// in the frame: the demonstration sets neither, and a kernel that did would owe
+// the partition those two registers as well.
 .macro save_all
-    sub sp, sp, #34 * 8
+    sub sp, sp, #784
+    stp q0, q1, [sp, #272]
+    stp q2, q3, [sp, #304]
+    stp q4, q5, [sp, #336]
+    stp q6, q7, [sp, #368]
+    stp q8, q9, [sp, #400]
+    stp q10, q11, [sp, #432]
+    stp q12, q13, [sp, #464]
+    stp q14, q15, [sp, #496]
+    stp q16, q17, [sp, #528]
+    stp q18, q19, [sp, #560]
+    stp q20, q21, [sp, #592]
+    stp q22, q23, [sp, #624]
+    stp q24, q25, [sp, #656]
+    stp q26, q27, [sp, #688]
+    stp q28, q29, [sp, #720]
+    stp q30, q31, [sp, #752]
     stp x0, x1, [sp, #16 * 0]
     stp x2, x3, [sp, #16 * 1]
     stp x4, x5, [sp, #16 * 2]
@@ -60,7 +88,7 @@ exception_vector_table:
     stp x22, x23, [sp, #16 * 16]  // SPSR, SP_EL0
 .endm
 
-// Restore all registers including SP_EL0, then return via ERET.
+// Restore the whole context, then return to it with ERET.
 .macro restore_all
     ldp x22, x23, [sp, #16 * 16]  // SPSR, SP_EL0
     msr spsr_el1, x22
@@ -83,7 +111,23 @@ exception_vector_table:
     ldp x4, x5, [sp, #16 * 2]
     ldp x2, x3, [sp, #16 * 1]
     ldp x0, x1, [sp, #16 * 0]
-    add sp, sp, #34 * 8
+    ldp q30, q31, [sp, #752]
+    ldp q28, q29, [sp, #720]
+    ldp q26, q27, [sp, #688]
+    ldp q24, q25, [sp, #656]
+    ldp q22, q23, [sp, #624]
+    ldp q20, q21, [sp, #592]
+    ldp q18, q19, [sp, #560]
+    ldp q16, q17, [sp, #528]
+    ldp q14, q15, [sp, #496]
+    ldp q12, q13, [sp, #464]
+    ldp q10, q11, [sp, #432]
+    ldp q8, q9, [sp, #400]
+    ldp q6, q7, [sp, #368]
+    ldp q4, q5, [sp, #336]
+    ldp q2, q3, [sp, #304]
+    ldp q0, q1, [sp, #272]
+    add sp, sp, #784
     eret
 .endm
 
@@ -91,6 +135,7 @@ sync_handler_spx:
     save_all
     mov x0, sp
     bl rust_sync_handler
+    mov sp, x0
     restore_all
 
 irq_handler_spx:
@@ -104,6 +149,7 @@ sync_handler_lower:
     save_all
     mov x0, sp
     bl rust_sync_handler
+    mov sp, x0
     restore_all
 
 // Timer IRQ while a partition runs at EL0. Same logic as kernel-mode IRQ:

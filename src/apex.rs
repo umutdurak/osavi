@@ -289,7 +289,67 @@ pub extern "C" fn REPORT_APPLICATION_MESSAGE(
     *RETURN_CODE = return_code_from(err_code);
 }
 
+// ---- Convenience wrappers over the raw services ----
+
+/// The system time, in nanoseconds (GET_TIME).
+pub fn now() -> u64 {
+    let mut time: SYSTEM_TIME_TYPE = 0;
+    let mut rc = RETURN_CODE_TYPE::NO_ERROR;
+    GET_TIME(&mut time, &mut rc);
+    time
+}
+
+/// Blocks the calling process for `duration_ns` (TIMED_WAIT). The processor
+/// goes to the next partition that may run, and this one comes back in its
+/// first window after the deadline.
+pub fn timed_wait(duration_ns: u64) {
+    let mut rc = RETURN_CODE_TYPE::NO_ERROR;
+    TIMED_WAIT(duration_ns, &mut rc);
+}
+
+/// Blocks until an absolute time on the same clock, and does nothing when the
+/// time already passed.
+pub fn timed_wait_until(deadline_ns: u64) {
+    let current = now();
+    if deadline_ns > current {
+        timed_wait(deadline_ns - current);
+    }
+}
+
 // ---- Debug (SVC 10, not part of ARINC 653) ----
+
+// ---- The link (SVC 15, 16, not part of ARINC 653) ----
+
+/// Writes a byte string to the wire that the kernel owns (the mini UART of the
+/// board). One call moves at most [`crate::link::MAX_TRANSFER`] bytes.
+pub fn link_write(bytes: &[u8]) -> RETURN_CODE_TYPE {
+    let err_code: u64;
+    unsafe {
+        core::arch::asm!(
+            "svc #0",
+            inlateout("x0") 15u64 => err_code,
+            in("x1") bytes.as_ptr() as u64,
+            in("x2") bytes.len() as u64,
+        );
+    }
+    return_code_from(err_code)
+}
+
+/// Takes the bytes that arrived on the wire into `into`, and gives how many.
+/// It never waits: a call that finds the receiver empty gives zero.
+pub fn link_read(into: &mut [u8]) -> (usize, RETURN_CODE_TYPE) {
+    let err_code: u64;
+    let count: u64;
+    unsafe {
+        core::arch::asm!(
+            "svc #0",
+            inlateout("x0") 16u64 => err_code,
+            inlateout("x1") into.as_mut_ptr() as u64 => count,
+            in("x2") into.len() as u64,
+        );
+    }
+    (count as usize, return_code_from(err_code))
+}
 
 pub fn DEBUG_PRINT(msg: &str) {
     unsafe {
@@ -327,6 +387,36 @@ pub fn debug_print_u64(mut n: u64) {
     }
     let s = unsafe { core::str::from_utf8_unchecked(&buf[pos..]) };
     DEBUG_PRINT(s);
+}
+
+/// Print an f32 with a fixed number of decimals via DEBUG_PRINT. The value is
+/// truncated toward zero, which is what a console of a demonstration wants.
+pub fn debug_print_f32(value: f32, decimals: u32) {
+    if value.is_nan() {
+        DEBUG_PRINT("nan");
+        return;
+    }
+    let scale: i64 = match decimals {
+        0 => 1,
+        1 => 10,
+        2 => 100,
+        _ => 1000,
+    };
+    let scaled = (value * scale as f32) as i64;
+    if scaled < 0 {
+        DEBUG_PRINT("-");
+    }
+    let magnitude = if scaled < 0 { -scaled } else { scaled } as u64;
+    debug_print_u64(magnitude / scale as u64);
+    if decimals > 0 {
+        DEBUG_PRINT(".");
+        let fraction = magnitude % scale as u64;
+        let mut divisor = scale as u64 / 10;
+        while divisor > 0 {
+            debug_print_u64(fraction / divisor % 10);
+            divisor /= 10;
+        }
+    }
 }
 
 // ---- Helpers ----

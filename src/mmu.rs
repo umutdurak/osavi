@@ -43,6 +43,7 @@ static mut KERNEL_L2: PageTable = EMPTY_PT;
 static mut PART_L1: [PageTable; MAX_PARTITIONS] = [EMPTY_PT; MAX_PARTITIONS];
 static mut PART_L2: [PageTable; MAX_PARTITIONS] = [EMPTY_PT; MAX_PARTITIONS];
 
+
 /// Initialize the MMU with kernel-only page tables.
 /// Called once per core during boot. All memory is EL1-accessible, no EL0 access.
 pub fn init() {
@@ -108,7 +109,16 @@ pub fn init() {
         //   asm!("msr sctlr_el1, {}", in(reg) sctlr);
         //   asm!("isb");
     }
-    MiniUart::send_str("[KERNEL] MMU: page tables built. Spatial isolation enforced on context switch.\r\n");
+    // The tables are the configuration; whether translation is on top of them is a property of
+    // this build, and the log says which one it is (OSAVI-HLR-013). A reader of the console must
+    // not have to guess whether the absence of a fault means isolation or its absence.
+    let mut sctlr: u64;
+    unsafe { asm!("mrs {}, sctlr_el1", out(reg) sctlr); }
+    if sctlr & 1 == 0 {
+        MiniUart::send_str("[KERNEL] MMU: page tables built and TTBR0 loaded; translation is off (SCTLR_EL1.M = 0).\r\n");
+    } else {
+        MiniUart::send_str("[KERNEL] MMU: page tables built and translation is on (SCTLR_EL1.M = 1).\r\n");
+    }
 }
 
 /// Build page tables for a partition. Enforces spatial isolation:

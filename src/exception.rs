@@ -1,4 +1,5 @@
 use crate::uart::MiniUart;
+use crate::link;
 use crate::timer;
 use crate::hm::{handle_fault, FaultType};
 use crate::ports;
@@ -43,6 +44,10 @@ pub struct ExceptionContext {
     pub x24: u64, pub x25: u64, pub x26: u64, pub x27: u64,
     pub x28: u64, pub x29: u64, pub lr: u64,  pub elr: u64,
     pub spsr: u64, pub sp_el0: u64,
+    /// The vector registers, at offset 272 of the frame. The partition computes
+    /// in floating point, so the kernel has to give them back exactly as it found
+    /// them, or every APEX call would quietly change the arithmetic of the caller.
+    pub q: [u128; 32],
 }
 
 /// SVC dispatch table. x0 holds the service number, other registers carry parameters.
@@ -62,9 +67,15 @@ pub struct ExceptionContext {
 /// 12  WAIT_SEMAPHORE            x1=sem_id
 /// 13  SIGNAL_SEMAPHORE          x1=sem_id
 /// 14  REPORT_APPLICATION_MESSAGE x1=error_code
+/// 15  LINK_WRITE                x1=address, x2=length (not ARINC 653)
+/// 16  LINK_READ                 x1=address, x2=capacity → x1=count (not ARINC 653)
+/// Synchronous exception handler. Returns the kernel-side SP of the context to
+/// resume: the one that the exception saved, or the one of another partition
+/// when the call gave the processor away (TIMED_WAIT).
 #[no_mangle]
-pub extern "C" fn rust_sync_handler(ctx: *mut ExceptionContext) {
+pub extern "C" fn rust_sync_handler(ctx: *mut ExceptionContext) -> u64 {
     let ctx_ref = unsafe { &mut *ctx };
+    let sp = ctx as u64;
     let esr: u64;
     unsafe { core::arch::asm!("mrs {}, esr_el1", out(reg) esr); }
 
@@ -152,18 +163,17 @@ pub extern "C" fn rust_sync_handler(ctx: *mut ExceptionContext) {
 
             // --- Time Management ---
             8 => {
-                // GET_TIME → x1 = current system tick count
-                let tick: u64;
-                unsafe { core::arch::asm!("mrs {}, cntvct_el0", out(reg) tick); }
+                // GET_TIME → x1 = system time in nanoseconds (SYSTEM_TIME_TYPE)
                 ctx_ref.x0 = 0;
-                ctx_ref.x1 = tick;
+                ctx_ref.x1 = timer::now_ns();
             }
             9 => {
-                // TIMED_WAIT: x1 = duration in ticks
-                let now: u64;
-                unsafe { core::arch::asm!("mrs {}, cntvct_el0", out(reg) now); }
-                process::timed_wait(pid, now + ctx_ref.x1);
+                // TIMED_WAIT: x1 = duration in nanoseconds. The process waits,
+                // and the processor goes to the next partition that may run;
+                // the scheduler keeps this one out until the deadline.
+                let until = timer::now_ticks() + timer::ns_to_ticks(ctx_ref.x1);
                 ctx_ref.x0 = 0;
+                return sched::wait_until_tick(sp, until);
             }
 
             // --- Debug ---
@@ -217,22 +227,67 @@ pub extern "C" fn rust_sync_handler(ctx: *mut ExceptionContext) {
                 ctx_ref.x0 = 0;
             }
 
+            // --- The link, the console service's sibling (not ARINC 653) ---
+            x if x == link::SERVICE_WRITE => {
+                // LINK_WRITE: x1=address, x2=length
+                let addr = ctx_ref.x1;
+                let len = ctx_ref.x2 as usize;
+                if addr == 0 || len > link::MAX_TRANSFER {
+                    ctx_ref.x0 = 3; // INVALID_PARAM
+                } else {
+                    let bytes = unsafe { core::slice::from_raw_parts(addr as *const u8, len) };
+                    ctx_ref.x0 = link::write(bytes);
+                }
+            }
+            x if x == link::SERVICE_READ => {
+                // LINK_READ: x1=address, x2=capacity → x1=count
+                let addr = ctx_ref.x1;
+                let capacity = ctx_ref.x2 as usize;
+                if addr == 0 || capacity > link::MAX_TRANSFER {
+                    ctx_ref.x0 = 3; // INVALID_PARAM
+                    ctx_ref.x1 = 0;
+                } else {
+                    let into = unsafe { core::slice::from_raw_parts_mut(addr as *mut u8, capacity) };
+                    ctx_ref.x0 = 0;
+                    ctx_ref.x1 = link::read(into) as u64;
+                }
+            }
+
             _ => {
                 handle_fault(FaultType::IllegalRequest, pid);
             }
+        }
+
+        // A call that faulted has suspended the caller, and the health monitor has
+        // said so. The processor therefore goes to the next partition that may run,
+        // exactly as if the partition had asked to wait: a suspended partition that
+        // returned to its own context would run the fault handler of the kernel and
+        // then continue the test that produced the fault, which is the one thing a
+        // suspended partition must never do.
+        if !sched::partition_active(pid) {
+            return sched::schedule(Some(sp)).unwrap_or(sp);
         }
 
         // NOTE: Do NOT advance ELR here. On AArch64, an SVC exception sets
         // ELR_EL1 to the address of the instruction *following* the SVC, so
         // ERET already resumes at the correct point. Adding 4 would skip the
         // next instruction and corrupt the partition's control flow.
-        return;
+        return sp;
     }
 
     // Data Abort (0x24/0x25) or Instruction Abort (0x20/0x21)
     if ec == 0x24 || ec == 0x20 || ec == 0x25 || ec == 0x21 {
-        handle_fault(FaultType::MemoryViolation, sched::current_partition_id() as usize);
-        loop { unsafe { core::arch::asm!("wfe") }; }
+        // The access that aborted is the fault of the running partition, and it is
+        // contained the same way as an illegal request: the partition is suspended,
+        // and the module keeps flying with the partitions that remain.
+        let pid = sched::current_partition_id() as usize;
+        handle_fault(FaultType::MemoryViolation, pid);
+        return match sched::schedule(Some(sp)) {
+            Some(next) => next,
+            None => loop {
+                unsafe { core::arch::asm!("wfe") };
+            },
+        };
     }
 
     let far: u64;
@@ -252,11 +307,23 @@ pub extern "C" fn rust_sync_handler(ctx: *mut ExceptionContext) {
     loop { unsafe { core::arch::asm!("wfe") }; }
 }
 
-/// Timer IRQ handler: acknowledge and invoke scheduler.
+/// Timer IRQ handler: acknowledge, then hand the processor to the next
+/// partition that may run. When every partition waits, the kernel idles here
+/// until the next window, because the timer of the waiting partitions is the
+/// only thing that can wake the module.
 #[no_mangle]
 pub extern "C" fn rust_irq_handler(current_sp: u64) -> u64 {
     timer::handle_irq();
-    sched::schedule(current_sp)
+    let mut save = Some(current_sp);
+    loop {
+        process::wake_expired_all();
+        if let Some(sp) = sched::schedule(save.take()) {
+            return sp;
+        }
+        // No partition is ready in this window: wait a short window and look again.
+        timer::set_timeout_ms(1);
+        unsafe { core::arch::asm!("wfi") };
+    }
 }
 
 #[no_mangle]

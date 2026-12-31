@@ -9,6 +9,12 @@ In this tutorial, you will build two isolated software partitions for an Integra
 
 Both partitions run at EL0 (unprivileged) with full spatial and temporal isolation enforced by the OSAVI kernel.
 
+The image of the repository boots four partitions, not two: the pair of this
+tutorial (one millisecond each), and the pair of the flight loop — a control law
+and a link — which Step 7 adds. The tutorial builds the first pair because it is
+the clearest example of a sampling port; the second pair is what a demonstration
+needs when the plant is a real simulation on a workstation.
+
 ---
 
 ## Core Software vs Application Software (DO-297)
@@ -19,7 +25,7 @@ Before writing application code, it helps to understand the boundary.
 - Boots the hardware and drops to EL1 (kernel mode)
 - Enforces **spatial isolation** via per-partition MMU page tables
 - Enforces **temporal isolation** via time-window scheduling
-- Provides **APEX services** through SVC traps (14 services)
+- Provides **APEX services** through SVC traps (14 ARINC 653 services, plus the console and the two services of the link)
 - Manages **health monitoring** (fault detection, partition suspension)
 - Loads configuration from XML at build time
 
@@ -189,6 +195,12 @@ OSAVI implements 14 APEX Part 4 services, all accessible via SVC system calls:
 
 All of these are defined in `include/arinc653.h` (for C) and `src/apex.rs` (for Rust).
 
+Service 10 is not in the table because it is not ARINC 653: it is
+`DEBUG_PRINT`, the console of the kernel, and it exists for the same reason as
+every other service — a partition may not touch the UART. The link of Step 7
+adds two more services of the same kind, because ARINC 653 Part 4 has no service
+that carries a byte stream to a plant outside the module.
+
 ---
 
 ## Step 6: Running the Conformity Tests
@@ -207,6 +219,100 @@ This replaces the application partitions with test partitions that verify:
 Each test prints its DO-178C requirement UID for traceability.
 
 ---
+
+## Step 7: Close a loop with a plant
+
+The two partitions of this tutorial talk in one direction: the sensor writes, the
+display reads. A flight loop needs both directions, and it needs the two halves
+to be in **different partitions**, because that is what makes the boundaries of
+the module the interesting part.
+
+The repository therefore boots two more partitions, declared in the same
+`system_config.xml`:
+
+| Window | Partition | What it does |
+|--------|-----------|--------------|
+| 1 ms | AltSensor | writes the altitude of the sensor to port 1 |
+| 1 ms | FlightDisplay | reads port 1 and prints it |
+| 6 ms | Control | reads the state from ports 6-8, runs the law, writes ports 9-10 |
+| 12 ms | Link | writes the command frame, listens for the answer, publishes the state |
+
+The four windows add up to the major frame of 20 ms, and the major frame is the
+period of the loop. The **control** partition runs an altitude-hold law in
+floating point; the **link** partition owns the mini UART. The rotation is the
+whole geometry: the link sends what the control wrote in the previous frame, the
+plant answers in its next step, and the control flies by that state in the next
+major frame.
+
+```text
+  window:   Control                          Link
+            6 ms                            12 ms
+            |                                |
+            |  ports 6, 7, 8  (the state)    |
+            |<-------------------------------|
+            |  ports 9, 10    (elevator, mode)
+            |------------------------------->|
+            |                                |  frames
+            |                                |<--------> plant
+  --- one major frame of 20 ms ----------------------------------------------
+```
+
+Two things are worth noticing, because they are the lesson of the exercise:
+
+* The signals cross as **sampling ports** (one 64-bit word each today), so the
+  two partitions never share a byte of memory. A port is a *state*, not a
+  message: the control partition always reads the latest one, and the validity
+  of the port says whether anybody has written it at all.
+* The frames cross as a **kernel service**. A partition may not touch the UART,
+  so services 15 `LINK_WRITE` and 16 `LINK_READ` sit beside `DEBUG_PRINT`, and
+  `src/link.rs` owns the device. A read never blocks: the partition decides how
+  long it listens, and a partition that blocks in the kernel is a partition that
+  holds the module.
+
+The state arrives as three ports (`altitude_ft`, `vs_fpm`, and the system time
+of the frame), and the command leaves as two (`elevator_deg`, `mode`). The mode
+is the target's own report on itself: 0 while it flies by a state younger than
+500 ms, 1 when it does not, and in that case the elevator returns to neutral.
+
+The frames are the frames of the [avio-hil](https://github.com/umutdurak/avio-hil)
+project, byte for byte: magic `A6 53`, version, kind, sequence, time, f32
+signals and a CRC-16/CCITT-FALSE. The same plant, with the same frames, flies
+the Nucleo-144 board of the Sophron demonstration, which is the point: the
+simulation does not know which operating system is on the other end of the wire.
+
+Run the loop with the plant of the framework
+[r-sim](https://github.com/umutdurak/r-sim) on the other end of a
+pseudo-terminal:
+
+```bash
+make        # build kernel8.img
+make hil    # close the loop for sixty seconds; prints what each end saw
+```
+
+`tools/hil_qemu.py` is the bench itself: it starts QEMU with the console on a
+file and the mini UART on a pseudo-terminal, starts the plant of
+[r-sim](https://github.com/umutdurak/r-sim) on the other end of that terminal,
+and prints the verdict. `--seconds`, `--rate` and `--keep` change the length, the
+rate of the plant and whether the run directory survives.
+
+The bench prints the plant's view (the altitude, the frames, the line age) and
+the module's console. A passing run looks like this:
+
+```
+altitude: 1000 ft -> 1050 ft (target 1050), band 1000..1050 ft over 24000 steps
+link: mode 0 at 80 % of the run (0 holds, 1 is stale), line age 4.6 ms, 1958 frames, 0 faults
+hil PASS
+
+[Link] cycles=2350 frames=2309 crc=0 resync=0 alt=1050.1 vs=-1 elev=-0.04 mode=0
+```
+
+> **QEMU and the clock.** A window is armed with the generic timer and QEMU
+> delivers it while the partition is idle, a couple of milliseconds late. The
+> loop therefore runs at about 40 cycles a second under QEMU while the
+> configuration names 50, and `cycles=` counts what happened, not what was asked.
+> The law measures its own period with the APEX time service instead of assuming
+> it, so the loop converges either way. The board of the Sophron demonstration
+> runs the same frames at 50 cycles a second with a real USART.
 
 ## What's Next
 

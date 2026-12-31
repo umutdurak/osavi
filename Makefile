@@ -23,6 +23,9 @@ $(KERNEL): $(C_OBJS)
 qemu: $(KERNEL_IMG)
 	qemu-system-aarch64 -M raspi3b -serial stdio -kernel $(KERNEL_IMG) -display none -no-reboot
 
+hil: $(KERNEL_IMG)
+	python3 tools/hil_qemu.py --seconds 60
+
 qemu-test: $(KERNEL_IMG)
 	qemu-system-aarch64 -M raspi3b -serial stdio -kernel $(KERNEL_IMG) -display none -no-reboot \
 	    2>/dev/null & QPID=$$!; sleep 5; kill $$QPID 2>/dev/null

@@ -50,11 +50,19 @@ TITLE: Spatial Partitioning
 [REQUIREMENT]
 UID: OSAVI-HLR-010
 DAL: C
-TITLE: MMU Activation
+TITLE: MMU Configuration
 STATEMENT: >>>
-The kernel shall configure and enable the MMU before executing any partition code.
+The kernel shall build the identity map of the module, the per-partition page tables and the Device-nGnRnE attribute of the peripheral window, and shall load the root of those tables into TTBR0_EL1 after flushing the TLB, before executing any partition code.
 >>>
-RATIONALE: Spatial isolation prevents partition cross-contamination per ARINC 653.
+RATIONALE: Spatial isolation prevents partition cross-contamination per ARINC 653. The tables are the configuration that the demonstration of isolation needs; whether translation is enabled on top of them is a property of the build. The teaching configuration leaves SCTLR_EL1.M clear and runs on the identity map of the firmware, and the lab exercise turns it on.
+
+[REQUIREMENT]
+UID: OSAVI-HLR-013
+DAL: C
+TITLE: Translation State Reported
+STATEMENT: >>>
+The kernel shall report in its boot log whether the page tables are configured, so that a reader of the console can tell a module that has no spatial isolation from one that has it configured and translation switched off.
+>>>
 
 [REQUIREMENT]
 UID: OSAVI-HLR-011
@@ -98,7 +106,7 @@ UID: OSAVI-HLR-021
 DAL: C
 TITLE: Context Preservation
 STATEMENT: >>>
-On timer interrupt, the kernel shall save all 34 registers (x0-x29, LR, ELR_EL1, SPSR_EL1, SP_EL0) for the interrupted partition.
+On timer interrupt and on every system call, the kernel shall save the whole context of the interrupted partition: the 34 registers x0-x29, LR, ELR_EL1, SPSR_EL1 and SP_EL0, and the 32 vector registers q0-q31, so that a partition that computes in floating point across a service call gets its arithmetic back unchanged.
 >>>
 
 [REQUIREMENT]
@@ -260,6 +268,54 @@ DAL: C
 TITLE: Semaphore Signal
 STATEMENT: >>>
 The kernel shall provide SIGNAL_SEMAPHORE to increment a semaphore, bounded by the maximum value.
+>>>
+[/SECTION]
+
+[SECTION]
+TITLE: Device Services (not ARINC 653)
+
+[REQUIREMENT]
+UID: OSAVI-DEV-250
+DAL: C
+TITLE: Console Service
+STATEMENT: >>>
+The kernel shall provide the DEBUG_PRINT service so that a partition can write a byte string to the console without access to the UART registers.
+>>>
+RATIONALE: >>>
+ARINC 653 Part 4 defines no console. A partition that printed by touching the device would break spatial partitioning, so the console is a service of the kernel, like every device.
+>>>
+
+[REQUIREMENT]
+UID: OSAVI-DEV-251
+DAL: C
+TITLE: Link Write Service
+STATEMENT: >>>
+The kernel shall provide the LINK_WRITE service (number 15) taking an address and a length, writing the bytes to the mini UART that the kernel owns, and returning a return code; a length above the service limit shall be refused with INVALID_PARAM, and a transmitter that does not take the string within a bounded number of polls shall return NOT_AVAILABLE.
+>>>
+RATIONALE: >>>
+The hardware-in-the-loop demonstration needs a byte stream to a plant outside the module, and Part 4 has no service that carries one. The bound is what makes it a service: a partition must not be able to hold the module because a wire is not draining.
+>>>
+
+[REQUIREMENT]
+UID: OSAVI-DEV-252
+DAL: C
+TITLE: Link Read Service
+STATEMENT: >>>
+The kernel shall provide the LINK_READ service (number 16) taking an address and a capacity, copying the bytes that the receiver holds into the partition, and returning a return code and a count; the service shall never block, and shall return a count of zero when the receiver is empty.
+>>>
+RATIONALE: >>>
+A partition that blocks in the kernel is a partition that holds the module, which a time window must never allow. The partition decides how long it listens: it polls the service inside its own window.
+>>>
+
+[REQUIREMENT]
+UID: OSAVI-DEV-253
+DAL: C
+TITLE: Device Ownership
+STATEMENT: >>>
+The mini UART shall be reachable only through the services of the kernel: the device memory shall be unmapped from the page tables of the partitions, and the services shall validate the address and the length of every transfer against the limit of the service before touching partition memory.
+>>>
+RATIONALE: >>>
+The wire belongs to the module, not to a partition. A service that trusted a pointer would give a partition the address space of any other one.
 >>>
 [/SECTION]
 
