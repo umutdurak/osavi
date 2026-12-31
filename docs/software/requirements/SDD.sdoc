@@ -78,9 +78,9 @@ STATEMENT: >>>
 
 Exception vector table: 128-byte aligned, 16 vectors. Handles Current EL SPx (kernel sync/IRQ) and Lower EL AArch64 (partition sync/IRQ).
 
-`save_all` macro: saves x0-x29, LR, ELR_EL1, SPSR_EL1, SP_EL0 (34 registers, 272 bytes).
+`save_all` macro: saves x0-x29, LR, ELR_EL1, SPSR_EL1, SP_EL0 (34 registers, 272 bytes), then the 32 vector registers q0-q31 (512 bytes at offset 272), 784 bytes in all. The vector registers are part of the context because a partition computes in floating point across a service call, and a frame without them changes its arithmetic without changing its control flow.
 
-`rust_sync_handler()`: Decodes ESR_EL1 exception class. EC=0x15 (SVC): dispatches to 14 APEX services by syscall number. EC=0x24/0x20/0x25/0x21 (Data/Instruction Abort): routes to health monitor.
+`rust_sync_handler()`: Decodes ESR_EL1 exception class. EC=0x15 (SVC): dispatches to 14 APEX services by syscall number, plus the console and the two services of the link (15 `LINK_WRITE`, 16 `LINK_READ`); a call that suspends the caller hands the processor to the next partition. EC=0x24/0x20/0x25/0x21 (Data/Instruction Abort): routes to the health monitor, suspends the partition and schedules the next one.
 
 `rust_irq_handler()`: Acknowledges timer, calls `schedule()`, returns new SP for context switch.
 <<<
