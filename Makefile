@@ -23,7 +23,11 @@ $(KERNEL): $(C_OBJS)
 qemu: $(KERNEL_IMG)
 	qemu-system-aarch64 -M raspi3b -serial stdio -kernel $(KERNEL_IMG) -display none -no-reboot
 
+deps:
+	python3 tools/bootstrap.py
+
 hil: $(KERNEL_IMG)
+	python3 tools/bootstrap.py
 	python3 tools/hil_qemu.py --seconds 60
 
 qemu-test: $(KERNEL_IMG)
@@ -35,6 +39,8 @@ clean:
 	rm -f $(KERNEL_IMG)
 	rm -rf deploy
 	rm -f apps/*.o
+
+.PHONY: all qemu hil deps qemu-test clean package flash
 
 package: all
 	python3 tools/arinc665_packager.py

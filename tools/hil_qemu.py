@@ -41,11 +41,22 @@ HOME = pathlib.Path.home()
 
 
 def default_r_sim() -> pathlib.Path:
-    for profile in ("release", "debug"):
-        candidate = HOME / "Code" / "r-sim" / "target" / profile / "r-sim"
-        if candidate.exists():
+    # tools/bootstrap.py keeps the framework next to this checkout, so look there first and fall
+    # back to the layout of the author (~/Code). Release before debug: the bootstrap builds in
+    # release, and an older checkout may hold only a debug binary.
+    for parent in (ROOT.parent, HOME / "Code"):
+        for profile in ("release", "debug"):
+            candidate = parent / "r-sim" / "target" / profile / "r-sim"
+            if candidate.exists():
+                return candidate
+    return ROOT.parent / "r-sim" / "target" / "debug" / "r-sim"
+
+
+def default_plant_project() -> pathlib.Path:
+    for candidate in (ROOT.parent / "avio-hil", HOME / "Code" / "avio-hil"):
+        if (candidate / "Cargo.toml").exists():
             return candidate
-    return HOME / "Code" / "r-sim" / "target" / "debug" / "r-sim"
+    return ROOT.parent / "avio-hil"
 
 
 def default_qemu() -> str:
@@ -194,7 +205,7 @@ def main() -> int:
     parser.add_argument("--rate", type=float, default=200.0, help="cycles of the plant per second")
     parser.add_argument("--target-altitude", type=float, default=1050.0)
     parser.add_argument("--kernel", type=pathlib.Path, default=ROOT / "kernel8.img")
-    parser.add_argument("--plant-project", type=pathlib.Path, default=HOME / "Code" / "avio-hil")
+    parser.add_argument("--plant-project", type=pathlib.Path, default=default_plant_project())
     parser.add_argument("--r-sim", type=pathlib.Path, default=default_r_sim())
     parser.add_argument(
         "--no-rt", dest="rt", action="store_false",

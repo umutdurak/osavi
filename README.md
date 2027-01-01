@@ -159,7 +159,7 @@ src/
 
 apps/             C application partitions (ARINC 653 APEX only)
 include/          ARINC 653 C header (14 services)
-tools/            XML compiler, ARINC 665 packager, SD flasher
+tools/            XML compiler, ARINC 665 packager, SD flasher, the HIL bench and its bootstrap
 docs/software/    DO-178C DAL C artifacts (PSAC, SRD, SDD, SVP, ...)
 docs/user/        Application development tutorial
 ```
@@ -194,14 +194,24 @@ python3 tools/hil_qemu.py --seconds 60  # the same, and the run directory stays
 
 The bench is a program of this repository, but the two ends of it are not: it
 runs the framework `r-sim` and the plant of `avio-hil`, and it looks for their
-builds in the sibling directories of this checkout. Build them once:
+builds next to this checkout. One command puts them there, cloning whichever is
+missing into a sibling directory and building both:
 
 ```bash
-(cd ../r-sim && cargo build)
-(cd ../avio-hil && cargo build -p plant)
+make deps   # clone and build r-sim and avio-hil, once
 ```
 
-`--port`, `--rate` and `--keep` change the wire, the rate of the plant and
+`make hil` runs the same script before the bench, so a fresh checkout closes the
+loop with `make hil` alone. To keep the two elsewhere, give the bench their
+paths:
+
+```bash
+python3 tools/hil_qemu.py --seconds 60 \
+    --r-sim /path/to/r-sim/target/release/r-sim \
+    --plant-project /path/to/avio-hil
+```
+
+`--seconds`, `--rate` and `--keep` change the length, the rate of the plant and
 whether the run directory survives.
 
 The geometry is the schedule, not a constant of the code:

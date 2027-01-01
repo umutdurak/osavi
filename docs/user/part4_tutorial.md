@@ -295,6 +295,12 @@ file and the mini UART on a pseudo-terminal, starts the plant of
 and prints the verdict. `--seconds`, `--rate` and `--keep` change the length, the
 rate of the plant and whether the run directory survives.
 
+The two ends of the bench are not part of this repository. `make hil` runs
+`tools/bootstrap.py` first, which clones `r-sim` and `avio-hil` into sibling
+directories when they are missing and builds both; `make deps` does that step
+alone. A checkout that keeps them somewhere else passes `--r-sim` and
+`--plant-project` to the bench instead.
+
 The bench prints the plant's view (the altitude, the frames, the line age) and
 the module's console. A passing run looks like this:
 
