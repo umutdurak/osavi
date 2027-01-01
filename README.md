@@ -189,7 +189,7 @@ module.
 ```bash
 make                                    # build kernel8.img
 make hil                                # close the loop: 60 s, then the verdict
-python3 tools/hil_qemu.py --seconds 60  # the same, and the run directory stays
+python3 tools/hil_qemu.py --seconds 60 --keep  # the same, and the run directory stays
 ```
 
 The bench is a program of this repository, but the two ends of it are not: it
