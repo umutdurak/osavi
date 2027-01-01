@@ -66,6 +66,8 @@ def run(command: list[str], cwd: pathlib.Path) -> None:
         subprocess.run(command, cwd=cwd, check=True)
     except FileNotFoundError:
         raise SystemExit(f"{command[0]} is not on the path")
+    except subprocess.CalledProcessError as error:
+        raise SystemExit(f"{' '.join(command)} failed with status {error.returncode}")
 
 
 def ensure(name: str, url: str) -> pathlib.Path:
@@ -98,18 +100,20 @@ def plant_library(project: pathlib.Path) -> pathlib.Path | None:
     return None
 
 
-def report(r_sim: pathlib.Path, project: pathlib.Path) -> bool:
+def report(r_sim: pathlib.Path, project: pathlib.Path, attempted: bool) -> bool:
     binary = r_sim_binary(r_sim)
     library = plant_library(project)
     say("")
     say(f"  r-sim  {binary or r_sim / 'target' / 'release' / 'r-sim'}")
     say(f"  plant  {library or project / 'target' / 'release' / 'libplant'}")
+    say("")
     if binary and library:
-        say("")
         say("ready: make hil")
         return True
-    say("")
-    say("not ready: tools/bootstrap.py builds what is missing")
+    if attempted:
+        say("the build did not leave both ends where the bench looks for them")
+    else:
+        say("not ready: tools/bootstrap.py builds what is missing")
     return False
 
 
@@ -128,7 +132,7 @@ def main() -> int:
     project = locate("avio-hil")
 
     if args.check:
-        return 0 if report(r_sim, project) else 1
+        return 0 if report(r_sim, project, attempted=False) else 1
 
     r_sim = ensure("r-sim", R_SIM_URL)
     project = ensure("avio-hil", AVIO_HIL_URL)
@@ -140,7 +144,7 @@ def main() -> int:
         say(f"building the plant in {project}")
         run(["cargo", "build", "--release", "-p", "plant"], cwd=project)
 
-    return 0 if report(r_sim, project) else 1
+    return 0 if report(r_sim, project, attempted=True) else 1
 
 
 if __name__ == "__main__":
